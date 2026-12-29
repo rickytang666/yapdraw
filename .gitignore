@@ -103,3 +103,4 @@ excalidraw-mcp/
 *.txt
 *.md
 !README.md
+.workspace/
