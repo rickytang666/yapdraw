@@ -1,0 +1,8 @@
+allowBuilds:
+  unrs-resolver: false
+
+overrides:
+  "@excalidraw/excalidraw>@excalidraw/mermaid-to-excalidraw": ^1.1.4
+  "@excalidraw/excalidraw>nanoid": ^3.3.20
+  "@excalidraw/mermaid-to-excalidraw>mermaid": ^10.9.8
+  "@excalidraw/mermaid-to-excalidraw>nanoid": ^5.1.16

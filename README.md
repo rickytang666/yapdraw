@@ -65,9 +65,9 @@ Works out of the box on the free tier. For higher limits, add your own OpenRoute
 ## Local Development
 
 ```bash
-npm install
+pnpm install
 cp .env.example .env
-npm run dev
+pnpm dev
 ```
 
 Required env vars:
