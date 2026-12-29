@@ -61,6 +61,7 @@ export function useDeepgram(
   speed: SpeechSpeed = "normal",
   boostTechTerms = false,
   onError?: (msg: string) => void,
+  onStop?: () => void,
 ) {
   const [isListening, setIsListening] = useState(false);
   const [interimTranscript, setInterimTranscript] = useState("");
@@ -73,14 +74,16 @@ export function useDeepgram(
   const finalTranscriptRef = useRef("");
   const onSilenceRef = useRef(onSilence);
   const onErrorRef = useRef(onError);
+  const onStopRef = useRef(onStop);
   const activeSessionRef = useRef(0); // bump on start; stale handlers no-op
   const speedRef = useRef(speed);
 
   useLayoutEffect(() => {
     onSilenceRef.current = onSilence;
     onErrorRef.current = onError;
+    onStopRef.current = onStop;
     speedRef.current = speed;
-  }, [onSilence, onError, speed]);
+  }, [onSilence, onError, onStop, speed]);
 
   const teardown = useCallback(() => {
     if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
@@ -218,12 +221,16 @@ export function useDeepgram(
           );
           onErrorRef.current?.("mic error — check browser permissions");
         }
-        if (session === activeSessionRef.current) setIsListening(false);
+        if (session === activeSessionRef.current) {
+          setIsListening(false);
+          onStopRef.current?.();
+        }
       };
     } catch (err) {
       console.error("Failed to start Deepgram", err);
       if (session === activeSessionRef.current) {
         teardown();
+        onStopRef.current?.();
         onErrorRef.current?.("mic error — check browser permissions");
       }
     }
@@ -235,6 +242,7 @@ export function useDeepgram(
     // no final flush: UtteranceEnd/silence already emitted; stop races last WS frames
     finalTranscriptRef.current = "";
     setFinalTranscript("");
+    onStopRef.current?.();
   }, [teardown]);
 
   const reset = useCallback(() => {

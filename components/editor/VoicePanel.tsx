@@ -100,12 +100,12 @@ const VoicePanel = forwardRef<VoicePanelHandle, VoicePanelProps>(
       speed,
       diagramType === "system-architecture",
       onError,
+      onMicStop,
     );
 
     const handleToggle = () => {
       if (isListening) {
         stop();
-        onMicStop?.();
       } else {
         reset();
         onMicStart?.();

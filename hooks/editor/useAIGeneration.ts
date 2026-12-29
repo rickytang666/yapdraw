@@ -3,7 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import { db } from "@/lib/db";
 import { buildDebrief } from "@/lib/ai/debrief";
-import { useAIChangeHistory } from "@/hooks/editor/useAIChangeHistory";
+import {
+  captureVersion,
+  saveVersionBeforeChange,
+  type UnsavedVersion,
+} from "@/lib/aiVersions";
 import type { LoadingPhase } from "@/components/editor/LoadingIndicator";
 import type { ExcalidrawCanvasHandle } from "@/components/editor/ExcalidrawCanvas";
 import type {
@@ -22,20 +26,16 @@ interface Options {
 }
 
 export function useAIGeneration({ id, diagram, canvasRef, settings }: Options) {
-  const aiHistory = useAIChangeHistory(id);
   const abortRef = useRef<AbortController | null>(null);
   const [loadingPhase, setLoadingPhase] = useState<LoadingPhase>("idle");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const errorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [lastGraph, setLastGraph] = useState<GraphResponse | null>(null);
   const lastGraphInitRef = useRef(false);
-  const lastAIVersionIdRef = useRef<string | null>(null);
-  const renderRef = useRef<Promise<void> | undefined>(undefined);
-  const micSessionRef = useRef<{
-    versionId: string;
-    startElements: ExcalidrawElement[];
-    hasChanges: boolean;
-  } | null>(null);
+  const renderRef = useRef<Promise<unknown> | undefined>(undefined);
+  const micVersionRef = useRef<UnsavedVersion | null>(null);
+
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   useEffect(() => {
     if (!diagram || lastGraphInitRef.current) return;
@@ -51,32 +51,16 @@ export function useAIGeneration({ id, diagram, canvasRef, settings }: Options) {
     errorTimerRef.current = setTimeout(() => setErrorMessage(null), 4000);
   }
 
-  async function handleMicStart() {
+  function handleMicStart() {
     if (!diagram) return;
-    // one pre-AI version per mic session
-    const startElements = canvasRef.current?.getElements() ?? diagram.elements;
-    const versionId = await aiHistory.snapshotBeforeChange(
-      startElements as ExcalidrawElement[],
-      "",
-      diagram.transcript,
-      diagram.version,
+    micVersionRef.current = captureVersion(
+      diagram,
+      canvasRef.current?.getElements() ?? diagram.elements,
     );
-    micSessionRef.current = {
-      versionId,
-      startElements: startElements as ExcalidrawElement[],
-      hasChanges: false,
-    };
-    lastAIVersionIdRef.current = versionId;
   }
 
-  async function handleMicStop() {
-    const session = micSessionRef.current;
-    micSessionRef.current = null;
-    // no successful gen → remove placeholder version row
-    if (session && !session.hasChanges) {
-      await db.versions.delete(session.versionId);
-      lastAIVersionIdRef.current = null;
-    }
+  function handleMicStop() {
+    micVersionRef.current = null;
   }
 
   async function handleSilence(text: string) {
@@ -86,27 +70,19 @@ export function useAIGeneration({ id, diagram, canvasRef, settings }: Options) {
     abortRef.current = controller;
     setLoadingPhase("generating");
     // read before the wait below, since stopping the mic clears it
-    const session = micSessionRef.current;
+    const micVersion = micVersionRef.current;
 
     // the previous diagram must be on the canvas before it is read below
     await renderRef.current;
     if (controller.signal.aborted) return;
 
-    // mic flow reuses session snapshot; keyboard-only takes a new one
-    const snapshotElements = session
-      ? session.startElements
-      : ((canvasRef.current?.getElements() ??
-          diagram.elements) as ExcalidrawElement[]);
-    let versionId = session?.versionId ?? null;
-    if (!versionId) {
-      versionId = await aiHistory.snapshotBeforeChange(
-        snapshotElements,
-        text,
-        diagram.transcript,
-        diagram.version,
+    // a mic session keeps one version, from before its first change
+    const versionBefore =
+      micVersion ??
+      captureVersion(
+        diagram,
+        canvasRef.current?.getElements() ?? diagram.elements,
       );
-      lastAIVersionIdRef.current = versionId;
-    }
 
     try {
       const liveElements = canvasRef.current?.getElements() ?? [];
@@ -128,7 +104,7 @@ export function useAIGeneration({ id, diagram, canvasRef, settings }: Options) {
           },
         }),
         signal: AbortSignal.any([
-          abortRef.current.signal,
+          controller.signal,
           AbortSignal.timeout(30000),
         ]),
       });
@@ -153,18 +129,18 @@ export function useAIGeneration({ id, diagram, canvasRef, settings }: Options) {
       } = data;
       setLastGraph(graph);
       setLoadingPhase("rendering");
-      if (session) session.hasChanges = true;
       const render = canvasRef.current?.updateDiagram(elements, {
         replace: true,
         files,
       });
       renderRef.current = render?.catch(() => {});
-      await render;
+      const isDrawn = await render;
+      if (!isDrawn) return;
 
-      await aiHistory.recordChange(
-        versionId,
+      await saveVersionBeforeChange(
+        versionBefore,
         text,
-        liveElements as ExcalidrawElement[],
+        liveElements,
         elements,
       );
       await db.diagrams.update(id, {
@@ -174,10 +150,6 @@ export function useAIGeneration({ id, diagram, canvasRef, settings }: Options) {
       });
     } catch (err) {
       if (err instanceof Error && err.name === "AbortError") return;
-      if (!session) {
-        await db.versions.delete(versionId);
-        lastAIVersionIdRef.current = null;
-      }
       if (err instanceof Error && err.name === "TimeoutError") {
         showError("took too long — try again");
       } else {
@@ -185,7 +157,8 @@ export function useAIGeneration({ id, diagram, canvasRef, settings }: Options) {
         showError("something went wrong — try again");
       }
     } finally {
-      setLoadingPhase("idle");
+      // a replaced prompt must not hide that the newer one is still running
+      if (abortRef.current === controller) setLoadingPhase("idle");
     }
   }
 

@@ -29,7 +29,7 @@ export interface ExcalidrawCanvasHandle {
   updateDiagram: (
     elements: ExcalidrawElement[],
     opts?: { replace?: boolean; files?: BinaryFileData[] },
-  ) => Promise<void>;
+  ) => Promise<boolean>; // false when nothing was drawn
   getElements: () => ExcalidrawElement[];
   getFiles: () => Record<string, BinaryFileData>;
   exportThumbnail?: () => Promise<string>;
@@ -151,7 +151,7 @@ const ExcalidrawCanvas = forwardRef<ExcalidrawCanvasHandle, Props>(
           files = [],
         }: { replace?: boolean; files?: BinaryFileData[] } = {},
       ) {
-        if (!apiRef.current || !convertToExcalidrawElements) return;
+        if (!apiRef.current || !convertToExcalidrawElements) return false;
         const seq = ++updateSeqRef.current;
 
         // addFiles before updateScene so image els resolve
@@ -182,7 +182,7 @@ const ExcalidrawCanvas = forwardRef<ExcalidrawCanvasHandle, Props>(
             animate: true,
             duration: 400,
           });
-          return;
+          return true;
         }
 
         const prepared = prepareForConversion(incoming);
@@ -195,7 +195,7 @@ const ExcalidrawCanvas = forwardRef<ExcalidrawCanvasHandle, Props>(
 
         await loadLabelFonts(shapes);
         // a newer update or an unmount happened while waiting
-        if (seq !== updateSeqRef.current) return;
+        if (seq !== updateSeqRef.current) return false;
 
         const convertedShapes = convertToExcalidrawElements(
           shapes as Parameters<typeof convertToExcalidrawElements>[0],
@@ -239,6 +239,7 @@ const ExcalidrawCanvas = forwardRef<ExcalidrawCanvasHandle, Props>(
           animate: true,
           duration: 400,
         });
+        return true;
       },
 
       getElements() {
