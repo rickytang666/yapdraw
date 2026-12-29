@@ -38,12 +38,12 @@ export function useAIGeneration({ id, diagram, canvasRef, settings }: Options) {
   } | null>(null);
 
   useEffect(() => {
-    if (diagram && !lastGraphInitRef.current && diagram.graph) {
-      setLastGraph(diagram.graph);
-      lastGraphInitRef.current = true;
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [diagram?.id]);
+    if (!diagram || lastGraphInitRef.current) return;
+    // only the first load counts; later graphs come from generation
+    lastGraphInitRef.current = true;
+    // biome-ignore lint/nursery/useReactCompiler: the diagram loads from IndexedDB after the first render
+    if (diagram.graph) setLastGraph(diagram.graph);
+  }, [diagram]);
 
   function showError(msg: string) {
     if (errorTimerRef.current) clearTimeout(errorTimerRef.current);

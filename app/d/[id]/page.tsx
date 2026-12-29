@@ -40,10 +40,10 @@ export default function EditorPage({ params }: Props) {
 
   const diagram = useLiveQuery(() => db.diagrams.get(id), [id]);
 
+  const loadedId = diagram?.id;
   useEffect(() => {
-    if (diagram) db.diagrams.update(id, { lastOpenedAt: Date.now() });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, diagram?.id]);
+    if (loadedId) db.diagrams.update(loadedId, { lastOpenedAt: Date.now() });
+  }, [loadedId]);
 
   const {
     triggerSave,

@@ -54,7 +54,9 @@ export default function DiagramCardContextMenu({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
+  // react-doctor-disable-next-line react-doctor/no-unguarded-browser-global-in-render-or-hook-init -- only rendered after a right-click
   const safeX = Math.min(position.x, window.innerWidth - 220);
+  // react-doctor-disable-next-line react-doctor/no-unguarded-browser-global-in-render-or-hook-init -- only rendered after a right-click
   const safeY = Math.min(position.y, window.innerHeight - 360);
 
   function handleItem(fn: () => void) {

@@ -70,8 +70,8 @@ export default function ShortcutsModal({ onClose }: Props) {
             >
               <span className="text-sm text-subtle">{label}</span>
               <div className="flex items-center gap-1 shrink-0">
-                {keys.map((k, i) => (
-                  <Kbd key={i}>{k}</Kbd>
+                {keys.map((k) => (
+                  <Kbd key={k}>{k}</Kbd>
                 ))}
               </div>
             </div>

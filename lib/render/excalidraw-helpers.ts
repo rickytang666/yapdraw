@@ -87,6 +87,7 @@ export function enrichArrows(arrows: ExcalidrawElement[]): ExcalidrawElement[] {
       backgroundColor: "transparent",
       seed: Math.floor(Math.random() * 2147483647),
       version: 1,
+      // react-doctor-disable-next-line react-doctor/insecure-crypto-risk -- Excalidraw edit number, not a secret
       versionNonce: Math.floor(Math.random() * 2147483647),
       isDeleted: false as const,
       groupIds: [],

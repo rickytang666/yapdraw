@@ -1,6 +1,12 @@
 "use client";
 
-import { useRef, useState, useCallback, useEffect } from "react";
+import {
+  useRef,
+  useState,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+} from "react";
 
 const SPEED_PRESETS = { fast: 800, normal: 1200, slow: 1800 } as const;
 export type SpeechSpeed = keyof typeof SPEED_PRESETS;
@@ -68,8 +74,13 @@ export function useDeepgram(
   const onSilenceRef = useRef(onSilence);
   const onErrorRef = useRef(onError);
   const activeSessionRef = useRef(0); // bump on start; stale handlers no-op
-  onSilenceRef.current = onSilence;
-  onErrorRef.current = onError;
+  const speedRef = useRef(speed);
+
+  useLayoutEffect(() => {
+    onSilenceRef.current = onSilence;
+    onErrorRef.current = onError;
+    speedRef.current = speed;
+  }, [onSilence, onError, speed]);
 
   const teardown = useCallback(() => {
     if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
@@ -77,14 +88,11 @@ export function useDeepgram(
     mediaRecorderRef.current = null;
     wsRef.current?.close();
     wsRef.current = null;
-    streamRef.current?.getTracks().forEach((t) => t.stop());
+    for (const track of streamRef.current?.getTracks() ?? []) track.stop();
     streamRef.current = null;
     setIsListening(false);
     setInterimTranscript("");
   }, []);
-
-  const speedRef = useRef(speed);
-  speedRef.current = speed;
 
   const resetSilenceTimer = useCallback((session: number) => {
     if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
@@ -106,13 +114,13 @@ export function useDeepgram(
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       if (session !== activeSessionRef.current) {
-        stream.getTracks().forEach((t) => t.stop());
+        for (const track of stream.getTracks()) track.stop();
         return;
       }
       streamRef.current = stream;
 
       // fetch after the permission prompt; the token expires in 30s
-      const res = await fetch("/api/deepgram-token");
+      const res = await fetch("/api/deepgram-token", { method: "POST" });
       const { token, error } = await res.json();
       if (error) throw new Error(error);
       if (session !== activeSessionRef.current) return;
@@ -127,9 +135,12 @@ export function useDeepgram(
         endpointing: "300",
       });
       if (boostTechTerms) {
-        SYSARCH_KEYWORDS.forEach((kw) => params.append("keywords", `${kw}:5`));
+        for (const kw of SYSARCH_KEYWORDS) {
+          params.append("keywords", `${kw}:5`);
+        }
       }
 
+      // react-doctor-disable-next-line react-doctor/effect-needs-cleanup -- teardown closes it on stop, error and unmount
       const ws = new WebSocket(`wss://api.deepgram.com/v1/listen?${params}`, [
         "bearer",
         token,
@@ -213,7 +224,7 @@ export function useDeepgram(
         onErrorRef.current?.("mic error — check browser permissions");
       }
     }
-  }, [teardown, resetSilenceTimer]);
+  }, [teardown, resetSilenceTimer, boostTechTerms]);
 
   const stop = useCallback(() => {
     activeSessionRef.current++;

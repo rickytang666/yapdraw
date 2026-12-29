@@ -45,7 +45,7 @@ export function useLibrary() {
       saved.sortField ||
       saved.sortDirection
     ) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
+      // biome-ignore lint/nursery/useReactCompiler: saved preferences are only readable after mount
       setState((s) => ({
         ...s,
         activeSection:

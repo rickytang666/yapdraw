@@ -60,6 +60,7 @@ const VoicePanel = forwardRef<VoicePanelHandle, VoicePanelProps>(
     const [mockInput, setMockInput] = useState("");
     const [messages, setMessages] = useState<string[]>([]);
     const [speed, setSpeed] = useState<SpeechSpeed>(() => {
+      // react-doctor-disable-next-line react-doctor/no-hydration-branch-on-browser-global -- only rendered after the diagram loads from IndexedDB
       if (typeof window === "undefined") return "normal";
       return (
         (localStorage.getItem("yapdraw-speech-speed") as SpeechSpeed) ??
@@ -203,6 +204,7 @@ const VoicePanel = forwardRef<VoicePanelHandle, VoicePanelProps>(
             )}
             {messages.map((msg, i) => (
               <p
+                // biome-ignore lint/suspicious/noArrayIndexKey: messages repeat and are only ever appended
                 key={i}
                 className="text-foreground text-sm px-1 leading-relaxed whitespace-pre-wrap"
               >

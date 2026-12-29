@@ -32,6 +32,7 @@ import BulkActionBar from "./BulkActionBar";
 export default function LibraryView() {
   const router = useRouter();
   const lib = useLibrary();
+  const { purgeExpiredTrash } = lib;
   const folderHook = useFolders();
   const { settings, setSettings } = useUserSettings();
   const folderOps = useFolderOperations(folderHook, lib);
@@ -48,9 +49,8 @@ export default function LibraryView() {
 
   useEffect(() => {
     migrateFromLocalStorage();
-    lib.purgeExpiredTrash();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    purgeExpiredTrash();
+  }, [purgeExpiredTrash]);
 
   useKeyboardShortcuts({
     "/": () => {

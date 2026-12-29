@@ -1,4 +1,4 @@
-export async function GET() {
+export async function POST() {
   const apiKey = process.env.DEEPGRAM_API_KEY;
   if (!apiKey)
     return Response.json(
