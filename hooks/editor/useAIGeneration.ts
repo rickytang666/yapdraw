@@ -30,6 +30,7 @@ export function useAIGeneration({ id, diagram, canvasRef, settings }: Options) {
   const [lastGraph, setLastGraph] = useState<GraphResponse | null>(null);
   const lastGraphInitRef = useRef(false);
   const lastAIVersionIdRef = useRef<string | null>(null);
+  const renderRef = useRef<Promise<void> | undefined>(undefined);
   const micSessionRef = useRef<{
     versionId: string;
     startElements: ExcalidrawElement[];
@@ -81,11 +82,17 @@ export function useAIGeneration({ id, diagram, canvasRef, settings }: Options) {
   async function handleSilence(text: string) {
     if (!text.trim() || !diagram || diagram.locked) return;
     abortRef.current?.abort();
-    abortRef.current = new AbortController();
+    const controller = new AbortController();
+    abortRef.current = controller;
     setLoadingPhase("generating");
+    // read before the wait below, since stopping the mic clears it
+    const session = micSessionRef.current;
+
+    // the previous diagram must be on the canvas before it is read below
+    await renderRef.current;
+    if (controller.signal.aborted) return;
 
     // mic flow reuses session snapshot; keyboard-only takes a new one
-    const session = micSessionRef.current;
     const snapshotElements = session
       ? session.startElements
       : ((canvasRef.current?.getElements() ??
@@ -143,9 +150,14 @@ export function useAIGeneration({ id, diagram, canvasRef, settings }: Options) {
       } = data;
       setLastGraph(graph);
       setLoadingPhase("rendering");
-      canvasRef.current?.updateDiagram(elements, { replace: true, files });
-
       if (session) session.hasChanges = true;
+      const render = canvasRef.current?.updateDiagram(elements, {
+        replace: true,
+        files,
+      });
+      renderRef.current = render?.catch(() => {});
+      await render;
+
       await aiHistory.recordChange(
         versionId!,
         text,
