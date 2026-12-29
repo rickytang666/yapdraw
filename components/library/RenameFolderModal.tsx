@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { IconFolder, IconX } from "@tabler/icons-react";
+import Modal from "@/components/Modal";
 import type { Folder } from "@/types/library";
 
 interface Props {
@@ -18,6 +19,7 @@ export default function RenameFolderModal({
   const [name, setName] = useState(folder.name);
   const [isSaving, setIsSaving] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const nameId = useId();
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -40,14 +42,12 @@ export default function RenameFolderModal({
     }
   }
 
-  function handleBackdropClick(e: React.MouseEvent) {
-    if (e.target === e.currentTarget) onCancel();
-  }
-
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm"
-      onClick={handleBackdropClick}
+    <Modal
+      label="Rename folder"
+      onClose={onCancel}
+      shouldCloseOnOutsideClick
+      className="bg-black/40 backdrop-blur-sm"
     >
       <div className="bg-white border border-border rounded-xl shadow-xl w-full max-w-sm mx-4">
         <div className="flex items-center justify-between px-6 py-4 border-b border-border-subtle">
@@ -68,8 +68,11 @@ export default function RenameFolderModal({
 
         <form onSubmit={handleSubmit} className="px-6 py-5 flex flex-col gap-4">
           <div className="flex flex-col gap-2">
-            <label className="text-muted text-sm">Folder name</label>
+            <label htmlFor={nameId} className="text-muted text-sm">
+              Folder name
+            </label>
             <input
+              id={nameId}
               ref={inputRef}
               type="text"
               value={name}
@@ -98,6 +101,6 @@ export default function RenameFolderModal({
           </div>
         </form>
       </div>
-    </div>
+    </Modal>
   );
 }

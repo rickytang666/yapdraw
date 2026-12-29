@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
 import { IconX } from "@tabler/icons-react";
+import Modal from "@/components/Modal";
 
 interface Props {
   onClose: () => void;
@@ -31,24 +31,8 @@ const SHORTCUTS = [
 ];
 
 export default function ShortcutsModal({ onClose }: Props) {
-  const overlayRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    overlayRef.current?.focus();
-  }, []);
-
   return (
-    <div
-      ref={overlayRef}
-      tabIndex={-1}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") {
-          e.stopPropagation();
-          onClose();
-        }
-      }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 outline-none"
-    >
+    <Modal label="Keyboard shortcuts" onClose={onClose} className="bg-black/30">
       <div className="bg-white rounded-xl shadow-xl w-full max-w-sm mx-4">
         <div className="flex items-center justify-between px-5 py-4 border-b border-border-subtle">
           <h2 className="text-sm font-semibold text-foreground">
@@ -57,6 +41,7 @@ export default function ShortcutsModal({ onClose }: Props) {
           <button
             onClick={onClose}
             className="text-placeholder hover:text-muted transition-colors"
+            aria-label="Close"
           >
             <IconX size={18} />
           </button>
@@ -78,6 +63,6 @@ export default function ShortcutsModal({ onClose }: Props) {
           ))}
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }
