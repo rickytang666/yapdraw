@@ -51,7 +51,10 @@ function isNativeFormat(el: Record<string, unknown>): boolean {
 interface Props {
   initialElements?: ExcalidrawElement[];
   initialFiles?: Record<string, BinaryFileData>;
-  onChange?: (elements: ExcalidrawElement[]) => void;
+  onChange?: (
+    elements: ExcalidrawElement[],
+    files: Record<string, BinaryFileData>,
+  ) => void;
 }
 
 const ExcalidrawCanvas = forwardRef<ExcalidrawCanvasHandle, Props>(
@@ -315,9 +318,16 @@ const ExcalidrawCanvas = forwardRef<ExcalidrawCanvasHandle, Props>(
     }));
 
     const handleChange = useCallback(
-      (elements: readonly { id: string }[]) => {
+      (
+        elements: readonly { id: string }[],
+        _appState: unknown,
+        files: object,
+      ) => {
         if (!apiRef.current) return;
-        onChange?.([...elements] as ExcalidrawElement[]);
+        onChange?.(
+          [...elements] as ExcalidrawElement[],
+          files as Record<string, BinaryFileData>,
+        );
       },
       [onChange],
     );

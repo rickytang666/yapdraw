@@ -46,6 +46,7 @@ export default function EditorPage({ params }: Props) {
 
   const {
     triggerSave,
+    flushSave,
     forceSave,
     saveVersion,
     saveStatus,
@@ -72,7 +73,7 @@ export default function EditorPage({ params }: Props) {
   }
 
   useKeyboardShortcuts({
-    "mod+s": () => forceSave(canvasRef.current?.getElements() ?? []),
+    "mod+s": () => forceSave(),
     "mod+k": () => voicePanelRef.current?.focusInput(),
     "mod+e": () => menuRef.current?.toggle(),
     "mod+shift+l": () => handleToggleLock(),
@@ -82,13 +83,15 @@ export default function EditorPage({ params }: Props) {
   });
 
   async function handleDuplicate() {
-    if (!diagram) return;
+    await flushSave();
+    const savedDiagram = await db.diagrams.get(id);
+    if (!savedDiagram) return;
     const newId = nanoid();
     const now = Date.now();
     const duplicate: Diagram = {
-      ...diagram,
+      ...savedDiagram,
       id: newId,
-      name: `${diagram.name} (copy)`,
+      name: `${savedDiagram.name} (copy)`,
       createdAt: now,
       updatedAt: now,
       lastOpenedAt: now,
@@ -190,7 +193,7 @@ export default function EditorPage({ params }: Props) {
               ref={canvasRef}
               initialElements={diagram.elements}
               initialFiles={diagram.files ?? {}}
-              onChange={(elements) => triggerSave(elements)}
+              onChange={triggerSave}
             />
             {loadingPhase !== "idle" && (
               <div className="absolute bottom-3 right-3 w-2 h-2 rounded-full bg-zinc-400 animate-pulse pointer-events-none" />

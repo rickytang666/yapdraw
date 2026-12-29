@@ -1,7 +1,6 @@
 import {
   useRef,
   useCallback,
-  useEffect,
   useLayoutEffect,
   useState,
   type RefObject,
@@ -10,13 +9,28 @@ import { db } from "@/lib/db";
 import { nanoid } from "nanoid";
 import { pruneVersionsForDiagram } from "./useVersionHistory";
 import type { ExcalidrawCanvasHandle } from "@/components/editor/ExcalidrawCanvas";
-import type { ExcalidrawElement } from "@/types/diagram";
+import type { BinaryFileData, ExcalidrawElement } from "@/types/diagram";
 
 export type SaveStatus = "idle" | "saving" | "saved" | "error" | "quota";
 
 const SAVE_DEBOUNCE_MS = 2000;
+const MAX_THUMBNAIL_ELEMENTS = 2000; // large scenes are slow to rasterize
 const VERSION_SNAPSHOT_INTERVAL = 15 * 60 * 1000; // 15min safety net
 const VERSION_SNAPSHOT_EVERY_N = 50; // also every N saves
+
+const HASH_SEED = 5381;
+
+interface Scene {
+  elements: ExcalidrawElement[];
+  files: Record<string, BinaryFileData>;
+}
+
+// Excalidraw gives an element a new versionNonce on every edit, but also reports scrolls and selections as changes
+function hashScene(elements: ExcalidrawElement[]): number {
+  let hash = HASH_SEED;
+  for (const el of elements) hash = (hash * 33) ^ Number(el.versionNonce ?? 0);
+  return hash;
+}
 
 export function useAutoSave(
   diagramId: string,
@@ -27,14 +41,17 @@ export function useAutoSave(
   const [openedAt] = useState(() => Date.now());
   const lastVersionTimeRef = useRef(openedAt);
   const saveCountRef = useRef(0);
-  const saveRef = useRef<(elements: ExcalidrawElement[]) => Promise<void>>(() =>
-    Promise.resolve(),
-  );
   const pausedRef = useRef(false);
-  const liveElementsRef = useRef<ExcalidrawElement[] | null>(null);
+  const latestSceneRef = useRef<Scene | null>(null);
+  const sceneHashRef = useRef<number | null>(null);
+  const isDirtyRef = useRef(false);
+  const lastSaveRef = useRef<Promise<void> | null>(null);
 
-  const save = useCallback(
-    async (elements: ExcalidrawElement[]) => {
+  const writeScene = useCallback(
+    async (
+      { elements, files }: Scene,
+      thumbnailExport: Promise<string> | undefined,
+    ) => {
       setSaveStatus("saving");
       try {
         const diagram = await db.diagrams.get(diagramId);
@@ -59,26 +76,12 @@ export function useAutoSave(
           ].slice(0, 6),
         };
 
-        let thumbnail = diagram.thumbnail;
-        // cap thumb work — large scenes are slow to rasterize
-        if (elements.length <= 2000 && canvasRef.current) {
-          try {
-            thumbnail =
-              (await canvasRef.current.exportThumbnail?.()) || thumbnail;
-          } catch {
-            /* keep old thumbnail */
-          }
-        }
-
-        const files = canvasRef.current?.getFiles?.() ?? {};
-
         await db.diagrams.update(diagramId, {
           elements,
           files,
           updatedAt: now,
           version: newVersion,
           metadata,
-          thumbnail,
         });
 
         const timeSinceLastVersion = now - lastVersionTimeRef.current;
@@ -102,6 +105,10 @@ export function useAutoSave(
         }
 
         setSaveStatus("saved");
+
+        // written last: it is slow, and the page may be closing
+        const thumbnail = await thumbnailExport?.catch(() => "");
+        if (thumbnail) await db.diagrams.update(diagramId, { thumbnail });
       } catch (err) {
         if (err instanceof DOMException && err.name === "QuotaExceededError") {
           setSaveStatus("quota");
@@ -111,44 +118,76 @@ export function useAutoSave(
         }
       }
     },
-    [diagramId, canvasRef],
+    [diagramId],
   );
 
-  useLayoutEffect(() => {
-    saveRef.current = save;
-  }, [save]);
+  const queueSave = useCallback(
+    (scene: Scene) => {
+      isDirtyRef.current = false;
+      // start now, the canvas may close before the save runs; while paused it shows an old version
+      const thumbnailExport =
+        scene.elements.length <= MAX_THUMBNAIL_ELEMENTS && !pausedRef.current
+          ? canvasRef.current?.exportThumbnail?.()
+          : undefined;
+      // queued so an older, slower save can't overwrite a newer one
+      const previousSave = lastSaveRef.current ?? Promise.resolve();
+      lastSaveRef.current = previousSave.then(() =>
+        writeScene(scene, thumbnailExport),
+      );
+      return lastSaveRef.current;
+    },
+    [canvasRef, writeScene],
+  );
 
-  const pauseSave = useCallback((liveElements: ExcalidrawElement[]) => {
-    pausedRef.current = true;
-    liveElementsRef.current = liveElements;
-    if (saveTimerRef.current) {
-      clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = null;
-    }
+  const clearSaveTimer = useCallback(() => {
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = null;
   }, []);
 
-  const resumeSave = useCallback(() => {
+  const flushSave = useCallback(() => {
+    clearSaveTimer();
+    if (isDirtyRef.current && latestSceneRef.current) {
+      return queueSave(latestSceneRef.current);
+    }
+    return lastSaveRef.current;
+  }, [clearSaveTimer, queueSave]);
+
+  const pauseSave = useCallback(() => {
+    flushSave();
+    pausedRef.current = true;
+  }, [flushSave]);
+
+  const resumeSave = useCallback(async () => {
     pausedRef.current = false;
-    liveElementsRef.current = null;
+    await lastSaveRef.current;
   }, []);
 
   const triggerSave = useCallback(
-    (elements: ExcalidrawElement[]) => {
+    (elements: ExcalidrawElement[], files: Record<string, BinaryFileData>) => {
       if (pausedRef.current) return;
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = setTimeout(() => save(elements), SAVE_DEBOUNCE_MS);
+      const sceneHash = hashScene(elements);
+      const isFirstReport = sceneHashRef.current === null;
+      const isUnchanged = sceneHashRef.current === sceneHash;
+      sceneHashRef.current = sceneHash;
+      latestSceneRef.current = { elements, files };
+      // the first report is the diagram as it was loaded
+      if (isFirstReport || isUnchanged) return;
+
+      isDirtyRef.current = true;
+      clearSaveTimer();
+      saveTimerRef.current = setTimeout(flushSave, SAVE_DEBOUNCE_MS);
     },
-    [save],
+    [clearSaveTimer, flushSave],
   );
 
-  const forceSave = useCallback(
-    async (elements: ExcalidrawElement[]) => {
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-      saveCountRef.current = VERSION_SNAPSHOT_EVERY_N - 1;
-      await save(elements);
-    },
-    [save],
-  );
+  const forceSave = useCallback(() => {
+    // nothing to save until the canvas has loaded
+    if (!latestSceneRef.current) return;
+    clearSaveTimer();
+    saveCountRef.current = VERSION_SNAPSHOT_EVERY_N - 1;
+    const { elements, files } = latestSceneRef.current;
+    queueSave({ elements: elements.filter((el) => !el.isDeleted), files });
+  }, [clearSaveTimer, queueSave]);
 
   const saveVersion = useCallback(async () => {
     const elements = canvasRef.current?.getElements() ?? [];
@@ -167,41 +206,25 @@ export function useAutoSave(
     lastVersionTimeRef.current = now;
   }, [diagramId, canvasRef]);
 
-  useEffect(() => {
-    function handleBeforeUnload() {
-      if (saveTimerRef.current) {
-        clearTimeout(saveTimerRef.current);
-        saveTimerRef.current = null;
-      }
-      if (pausedRef.current) return;
-      const elements = canvasRef.current?.getElements() ?? [];
-      if (elements.length > 0) saveRef.current(elements);
-    }
-
+  // layout effect: its cleanup still runs while the canvas is mounted, so the thumbnail can be drawn
+  useLayoutEffect(() => {
     function handleVisibilityChange() {
-      if (document.visibilityState === "hidden") {
-        if (saveTimerRef.current) {
-          clearTimeout(saveTimerRef.current);
-          saveTimerRef.current = null;
-        }
-        if (pausedRef.current) return;
-        const elements = canvasRef.current?.getElements() ?? [];
-        if (elements.length > 0) saveRef.current(elements);
-      }
+      if (document.visibilityState === "hidden") flushSave();
     }
 
-    window.addEventListener("beforeunload", handleBeforeUnload);
+    window.addEventListener("beforeunload", flushSave);
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
-      window.removeEventListener("beforeunload", handleBeforeUnload);
+      window.removeEventListener("beforeunload", flushSave);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      flushSave();
     };
-  }, [canvasRef]);
+  }, [flushSave]);
 
   return {
     triggerSave,
+    flushSave,
     forceSave,
     saveVersion,
     saveStatus,
