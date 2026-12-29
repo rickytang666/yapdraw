@@ -24,6 +24,17 @@ const USER_PROVIDERS: Record<UserProvider, { baseURL: string; model: string }> =
     },
   };
 
+// Google wraps errors in an array, which the OpenAI SDK reads as an empty body
+async function fetchUnwrappingErrors(
+  url: string | URL | Request,
+  init?: RequestInit,
+): Promise<Response> {
+  const res = await fetch(url, init);
+  if (res.ok) return res;
+  const body = await res.text();
+  return new Response(body.trim().replace(/^\[([\s\S]*)\]$/, "$1"), res);
+}
+
 // free tier; key from server env only
 const groqClient = new OpenAI({
   baseURL: "https://api.groq.com/openai/v1",
@@ -51,7 +62,11 @@ async function requestCompletion(
 
   if (config?.apiKey) {
     const { baseURL, model } = USER_PROVIDERS[config.provider];
-    const client = new OpenAI({ baseURL, apiKey: config.apiKey });
+    const client = new OpenAI({
+      baseURL,
+      apiKey: config.apiKey,
+      fetch: fetchUnwrappingErrors,
+    });
     // no temperature: Gemini 3.5 deprecates it and later models may reject it
     return client.chat.completions.create({ ...params, model });
   }

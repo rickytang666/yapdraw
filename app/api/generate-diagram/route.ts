@@ -7,8 +7,8 @@ import type { DiagramType } from '@/types/library'
 function isAuthError(err: unknown): boolean {
   if (!(err instanceof Error)) return false
   const msg = err.message.toLowerCase()
-  // OpenAI SDK folds 401/403 into message text
-  return msg.includes('401') || msg.includes('403') || msg.includes('unauthorized') || msg.includes('invalid api key')
+  // OpenAI SDK folds 401/403 into message text; Google sends 400 "pass a valid API key"
+  return msg.includes('401') || msg.includes('403') || msg.includes('unauthorized') || msg.includes('valid api key')
 }
 
 export async function POST(request: NextRequest) {
