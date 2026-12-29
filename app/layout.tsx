@@ -29,8 +29,9 @@ export const metadata: Metadata = {
   icons: {
     icon: "/yapdraw_logo.png",
   },
+  // react-doctor-disable-next-line react-doctor/no-unguarded-throwing-parse-call -- a malformed address should stop the build
   metadataBase: new URL(
-    process.env.NEXT_PUBLIC_BASE_URL ?? "https://yapdraw.vercel.app",
+    process.env.NEXT_PUBLIC_BASE_URL || "https://yapdraw.vercel.app",
   ),
   openGraph: {
     title: "YapDraw",
