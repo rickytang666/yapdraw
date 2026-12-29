@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
   IconChevronDown,
   IconArrowUp,
   IconArrowDown,
 } from "@tabler/icons-react";
+import { useDismiss } from "@/hooks/useDismiss";
 import type { SortField, SortDirection } from "@/types/library";
 
 interface Props {
@@ -38,17 +39,15 @@ export default function SortDropdown({
   onSort,
 }: Props) {
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
-    function onPointerDown(e: PointerEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    }
-    document.addEventListener("pointerdown", onPointerDown);
-    return () => document.removeEventListener("pointerdown", onPointerDown);
-  }, []);
+  function closeMenu() {
+    setOpen(false);
+    triggerRef.current?.focus();
+  }
+
+  useDismiss(menuRef, open, closeMenu);
 
   function handleSelect(field: SortField) {
     if (field === sortField) {
@@ -56,12 +55,14 @@ export default function SortDropdown({
     } else {
       onSort(field, "desc");
     }
-    setOpen(false);
+    closeMenu();
   }
 
   return (
-    <div ref={ref} className="relative">
+    <div ref={menuRef} className="relative">
       <button
+        ref={triggerRef}
+        aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-white border border-border hover:border-placeholder text-muted hover:text-foreground text-sm transition-colors"
       >
@@ -75,7 +76,7 @@ export default function SortDropdown({
       </button>
 
       {open && (
-        <div className="absolute right-0 top-full mt-1 z-50 w-44 bg-white border border-border-subtle rounded-lg shadow-xl overflow-hidden py-1">
+        <div className="absolute right-0 top-full mt-1 z-50 w-44 inset-focus-outline bg-white border border-border-subtle rounded-lg shadow-xl overflow-hidden py-1">
           {SORT_OPTIONS.map(({ field, label }) => {
             const isActive = field === sortField;
             return (

@@ -163,6 +163,11 @@ body {
   outline-offset: 2px;
 }
 
+/* Scrolling and overflow-hidden menus would clip an outline drawn outside the button */
+.inset-focus-outline button:focus-visible {
+  outline-offset: -2px;
+}
+
 /* Selection */
 ::selection {
   background: var(--primary);

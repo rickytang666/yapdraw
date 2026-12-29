@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { IconFolder, IconX } from "@tabler/icons-react";
+import Modal from "@/components/Modal";
 import { FOLDER_COLORS, type FolderColor } from "@/types/library";
 
 const COLOR_MAP: Record<
@@ -52,6 +53,7 @@ export default function NewFolderModal({
   const [name, setName] = useState("");
   const [color, setColor] = useState<FolderColor | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const colorId = useId();
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -63,16 +65,14 @@ export default function NewFolderModal({
     onConfirm(name.trim(), color);
   }
 
-  function handleBackdropClick(e: React.MouseEvent) {
-    if (e.target === e.currentTarget) onCancel();
-  }
-
   const title = parentName ? `New Subfolder in "${parentName}"` : "New Folder";
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm"
-      onClick={handleBackdropClick}
+    <Modal
+      label={title}
+      onClose={onCancel}
+      shouldCloseOnOutsideClick
+      className="bg-black/40 backdrop-blur-sm"
     >
       <div className="bg-white border border-border rounded-xl shadow-xl w-full max-w-sm mx-4">
         <div className="flex items-center justify-between px-6 py-4 border-b border-border-subtle">
@@ -80,6 +80,7 @@ export default function NewFolderModal({
           <button
             onClick={onCancel}
             className="text-placeholder hover:text-foreground transition-colors"
+            aria-label="Close"
           >
             <IconX size={18} />
           </button>
@@ -101,16 +102,24 @@ export default function NewFolderModal({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Folder name"
+              aria-label="Folder name"
               className="flex-1 bg-white border border-border focus:border-primary outline-none rounded-md px-3 py-2 text-foreground text-sm placeholder:text-placeholder transition-colors"
             />
           </div>
 
           <div className="flex flex-col gap-2">
-            <label className="text-muted text-sm">Color</label>
-            <div className="flex gap-2 flex-wrap">
+            <span id={colorId} className="text-muted text-sm">
+              Color
+            </span>
+            <div
+              role="group"
+              aria-labelledby={colorId}
+              className="flex gap-2 flex-wrap"
+            >
               <button
                 type="button"
                 onClick={() => setColor(null)}
+                aria-pressed={color === null}
                 className={`w-6 h-6 rounded-full border-2 bg-surface transition-all ${
                   color === null
                     ? "border-foreground scale-110"
@@ -123,6 +132,7 @@ export default function NewFolderModal({
                   key={c}
                   type="button"
                   onClick={() => setColor(c)}
+                  aria-pressed={color === c}
                   className={`w-6 h-6 rounded-full transition-all ${COLOR_MAP[c].swatch} ${
                     color === c
                       ? "ring-2 ring-offset-2 ring-offset-white scale-110 " +
@@ -153,6 +163,6 @@ export default function NewFolderModal({
           </div>
         </form>
       </div>
-    </div>
+    </Modal>
   );
 }
