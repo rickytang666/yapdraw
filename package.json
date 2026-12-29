@@ -2,11 +2,17 @@
   "name": "yapdraw",
   "version": "0.1.0",
   "private": true,
+  "packageManager": "pnpm@12.23.0",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "biome lint",
+    "lint:fix": "biome lint --write",
+    "format": "biome format --write",
+    "typecheck": "tsc --noEmit",
+    "check": "pnpm lint && pnpm typecheck",
+    "react-doctor": "pnpm dlx react-doctor@latest --no-telemetry --verbose -y"
   },
   "dependencies": {
     "@deepgram/sdk": "^5.0.0",
@@ -31,25 +37,14 @@
     "simple-icons": "^16.12.0"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.12",
     "@tailwindcss/postcss": "^4",
     "@types/dagre": "^0.7.54",
     "@types/file-saver": "^2.0.7",
     "@types/node": "^20.19.37",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "eslint": "^9",
-    "eslint-config-next": "16.5.3",
     "tailwindcss": "^4",
     "typescript": "^5"
-  },
-  "overrides": {
-    "@excalidraw/excalidraw": {
-      "nanoid": "^3.3.20",
-      "@excalidraw/mermaid-to-excalidraw": {
-        ".": "^1.1.4",
-        "nanoid": "^5.1.16",
-        "mermaid": "^10.9.8"
-      }
-    }
   }
 }

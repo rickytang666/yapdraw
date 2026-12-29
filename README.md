@@ -65,9 +65,9 @@ Works out of the box on the free tier. For higher limits, add your own OpenRoute
 ## Local Development
 
 ```bash
-npm install
+pnpm install
 cp .env.example .env
-npm run dev
+pnpm dev
 ```
 
 Required env vars:
@@ -96,7 +96,7 @@ No database setup needed. All diagram data is stored locally in the user's brows
 
 ## Contributing
 
-PRs are welcome. For anything beyond small fixes, open an issue first so we can align on the approach.
+PRs are welcome. For anything beyond small fixes, open an issue first so we can align on the approach. Run `pnpm check` before opening a PR.
 
 ## Acknowledgements
 
