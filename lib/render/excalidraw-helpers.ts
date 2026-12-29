@@ -13,6 +13,46 @@ const VALID_TYPES = new Set([
   "freedraw",
 ]);
 
+const FONT_WAIT_MS = 3000;
+
+// Excalidraw never remeasures a label once its font arrives, so call this before converting
+export async function loadLabelFonts(
+  elements: ExcalidrawElement[],
+): Promise<void> {
+  const { FONT_FAMILY, exportToCanvas } =
+    await import("@excalidraw/excalidraw");
+
+  const textByFamily = new Map<number, string>();
+  for (const el of elements) {
+    const label = el.label as
+      | { text?: string; fontFamily?: number }
+      | undefined;
+    if (!label?.text) continue;
+    const family = label.fontFamily ?? FONT_FAMILY.Excalifont;
+    textByFamily.set(family, (textByFamily.get(family) ?? "") + label.text);
+  }
+  if (textByFamily.size === 0) return;
+
+  const load = async () => {
+    // an empty export registers the font faces, which document.fonts.load needs
+    await exportToCanvas({ elements: [], files: null });
+    await Promise.all(
+      [...textByFamily].map(([family, text]) => {
+        const name = Object.entries(FONT_FAMILY).find(
+          ([, id]) => id === family,
+        )?.[0];
+        // Xiaolai is Excalifont's fallback for Chinese and Japanese
+        return document.fonts.load(`16px ${name}, Xiaolai`, text);
+      }),
+    );
+  };
+
+  await Promise.race([
+    load().catch((err) => console.warn("label fonts failed to load:", err)),
+    new Promise((resolve) => setTimeout(resolve, FONT_WAIT_MS)),
+  ]);
+}
+
 // native arrow fields + explicit null bindings — convertToExcalidrawElements half-converts layout arrows → drag normalization crash
 export function enrichArrows(arrows: ExcalidrawElement[]): ExcalidrawElement[] {
   const result: ExcalidrawElement[] = [];

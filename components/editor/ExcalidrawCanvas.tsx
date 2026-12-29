@@ -16,13 +16,14 @@ import {
   mergeElements,
   prepareForConversion,
   enrichArrows,
+  loadLabelFonts,
 } from "@/lib/render/excalidraw-helpers";
 
 export interface ExcalidrawCanvasHandle {
   updateDiagram: (
     elements: ExcalidrawElement[],
     opts?: { replace?: boolean; files?: BinaryFileData[] },
-  ) => void;
+  ) => Promise<void>;
   getElements: () => ExcalidrawElement[];
   getFiles: () => Record<string, BinaryFileData>;
   exportThumbnail?: () => Promise<string>;
@@ -76,6 +77,7 @@ const ExcalidrawCanvas = forwardRef<ExcalidrawCanvasHandle, Props>(
     const [safeMax, setSafeMax] = useState(4096);
     const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
     const scrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const updateSeqRef = useRef(0);
 
     useEffect(() => {
       setSafeMax(getSafeMaxDimension());
@@ -83,6 +85,7 @@ const ExcalidrawCanvas = forwardRef<ExcalidrawCanvasHandle, Props>(
 
     useEffect(() => {
       return () => {
+        updateSeqRef.current = -1;
         if (scrollTimeoutRef.current) clearTimeout(scrollTimeoutRef.current);
       };
     }, []);
@@ -103,11 +106,13 @@ const ExcalidrawCanvas = forwardRef<ExcalidrawCanvasHandle, Props>(
     }, [hasMountedWithData]);
 
     useEffect(() => {
-      import("@excalidraw/excalidraw").then((mod) => {
+      import("@excalidraw/excalidraw").then(async (mod) => {
         if (initialElements && initialElements.length > 0) {
-          const elements = isNativeFormat(
+          const isNative = isNativeFormat(
             initialElements[0] as Record<string, unknown>,
-          )
+          );
+          if (!isNative) await loadLabelFonts(initialElements);
+          const elements = isNative
             ? initialElements
             : mod.convertToExcalidrawElements(
                 initialElements as Parameters<
@@ -126,7 +131,7 @@ const ExcalidrawCanvas = forwardRef<ExcalidrawCanvasHandle, Props>(
     }, []);
 
     useImperativeHandle(ref, () => ({
-      updateDiagram(
+      async updateDiagram(
         incoming: ExcalidrawElement[],
         {
           replace = false,
@@ -134,6 +139,7 @@ const ExcalidrawCanvas = forwardRef<ExcalidrawCanvasHandle, Props>(
         }: { replace?: boolean; files?: BinaryFileData[] } = {},
       ) {
         if (!apiRef.current || !convertToExcalidrawElements) return;
+        const seq = ++updateSeqRef.current;
 
         // addFiles before updateScene so image els resolve
         if (files.length > 0) {
@@ -174,6 +180,10 @@ const ExcalidrawCanvas = forwardRef<ExcalidrawCanvasHandle, Props>(
           el.type === "arrow" || el.type === "line";
         const shapes = prepared.filter((el) => !isLinear(el));
         const arrows = prepared.filter((el) => isLinear(el));
+
+        await loadLabelFonts(shapes);
+        // a newer update or an unmount happened while waiting
+        if (seq !== updateSeqRef.current) return;
 
         const convertedShapes = convertToExcalidrawElements(
           shapes as Parameters<typeof convertToExcalidrawElements>[0],
