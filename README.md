@@ -97,7 +97,7 @@ No database setup needed. All diagram data is stored locally in the user's brows
 
 ## Contributing
 
-PRs are welcome. For anything beyond small fixes, open an issue first so we can align on the approach. Run `pnpm check` before opening a PR.
+PRs are welcome. For anything beyond small fixes, open an issue first so we can align on the approach. Run `pnpm check` and `pnpm test` before opening a PR.
 
 ## Acknowledgements
 
