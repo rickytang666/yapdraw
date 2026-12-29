@@ -8,6 +8,10 @@
     "build": "next build",
     "start": "next start",
     "lint": "biome lint",
+    "lint:fix": "biome lint --write",
+    "format": "biome format --write",
+    "typecheck": "tsc --noEmit",
+    "check": "pnpm lint && pnpm typecheck",
     "react-doctor": "pnpm dlx react-doctor@latest --no-telemetry --verbose -y"
   },
   "dependencies": {
