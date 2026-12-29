@@ -30,8 +30,8 @@ interface Props {
   diagramId: string;
   canvasRef: React.RefObject<ExcalidrawCanvasHandle | null>;
   onRestoreAnimation: () => void;
-  pauseSave: (liveElements: ExcalidrawElement[]) => void;
-  resumeSave: () => void;
+  pauseSave: () => void;
+  resumeSave: () => Promise<void>;
 }
 
 function versionLabel(v: DiagramVersion): string | null {
@@ -79,7 +79,7 @@ const VersionTimeline = forwardRef<VersionTimelineHandle, Props>(
         if (!isViewing) {
           const live = canvasRef.current?.getElements() ?? [];
           liveSnapshotRef.current = live;
-          pauseSave(live);
+          pauseSave();
         }
         setSelectedId(v.id);
         setIsViewing(true);
@@ -99,7 +99,8 @@ const VersionTimeline = forwardRef<VersionTimelineHandle, Props>(
           { replace: true },
         );
       }
-      resumeSave();
+      // the edit saved when the preview opened must land first, or it would undo the restore
+      await resumeSave();
       await restoreVersion(versionId);
       onRestoreAnimation();
       setSelectedId(null);

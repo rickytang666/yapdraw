@@ -13,7 +13,6 @@ import InterimIndicator from "./InterimIndicator";
 import VersionTimeline, { type VersionTimelineHandle } from "./VersionTimeline";
 import { useDeepgram, type SpeechSpeed } from "@/hooks/editor/useDeepgram";
 import type { ExcalidrawCanvasHandle } from "@/components/editor/ExcalidrawCanvas";
-import type { ExcalidrawElement } from "@/types/diagram";
 import type { DiagramType } from "@/types/library";
 
 export interface VoicePanelHandle {
@@ -32,8 +31,8 @@ interface VoicePanelProps {
   onMicStop?: () => void;
   canvasRef: React.RefObject<ExcalidrawCanvasHandle | null>;
   onRestoreAnimation: () => void;
-  pauseSave: (liveElements: ExcalidrawElement[]) => void;
-  resumeSave: () => void;
+  pauseSave: () => void;
+  resumeSave: () => Promise<void>;
   onError?: (msg: string) => void;
 }
 
