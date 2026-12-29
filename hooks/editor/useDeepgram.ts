@@ -104,17 +104,19 @@ export function useDeepgram(
     const session = ++activeSessionRef.current;
 
     try {
-      const res = await fetch("/api/deepgram-token");
-      const { key, error } = await res.json();
-      if (error) throw new Error(error);
-      if (session !== activeSessionRef.current) return;
-
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       if (session !== activeSessionRef.current) {
         stream.getTracks().forEach((t) => t.stop());
         return;
       }
       streamRef.current = stream;
+
+      // fetch after the permission prompt; the token expires in 30s
+      const res = await fetch("/api/deepgram-token");
+      const { token, error } = await res.json();
+      if (error) throw new Error(error);
+      if (session !== activeSessionRef.current) return;
+
       setIsListening(true); // UI: mic live before WS open
 
       const params = new URLSearchParams({
@@ -129,8 +131,8 @@ export function useDeepgram(
       }
 
       const ws = new WebSocket(`wss://api.deepgram.com/v1/listen?${params}`, [
-        "token",
-        key,
+        "bearer",
+        token,
       ]);
       wsRef.current = ws;
 

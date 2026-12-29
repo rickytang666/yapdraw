@@ -73,8 +73,7 @@ npm run dev
 Required env vars:
 
 ```bash
-DEEPGRAM_API_KEY=...      # console.deepgram.com — create with Admin role (not default Member)
-DEEPGRAM_PROJECT_ID=...   # console.deepgram.com → your project settings
+DEEPGRAM_API_KEY=...      # console.deepgram.com, Member role
 GROQ_API_KEY=...          # console.groq.com — free tier available
 ```
 
@@ -89,7 +88,6 @@ Deploy your own instance in a few steps:
 3. Add the required environment variables in Vercel's project settings:
    ```bash
    DEEPGRAM_API_KEY=...
-   DEEPGRAM_PROJECT_ID=...
    GROQ_API_KEY=...
    ```
 4. Deploy — Vercel will build and serve the app automatically
