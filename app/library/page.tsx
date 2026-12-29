@@ -1,7 +1,7 @@
-'use client'
+"use client";
 
-import LibraryView from '@/components/library/LibraryView'
+import LibraryView from "@/components/library/LibraryView";
 
 export default function LibrariesPage() {
-  return <LibraryView />
+  return <LibraryView />;
 }

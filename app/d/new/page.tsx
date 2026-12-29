@@ -17,7 +17,10 @@ function NewDiagramInner() {
     const folderId = params.get("folder");
 
     async function create() {
-      const diagram = createDiagram({ name: 'Untitled Diagram', folderId: folderId || null });
+      const diagram = createDiagram({
+        name: "Untitled Diagram",
+        folderId: folderId || null,
+      });
       await db.diagrams.add(diagram);
       router.replace(`/d/${diagram.id}`);
     }

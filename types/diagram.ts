@@ -1,6 +1,20 @@
-// Raw Excalidraw element (native format after layout)
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type ExcalidrawElement = Record<string, any> & { id: string };
+// Raw Excalidraw element (native format after layout), with only the fields we read typed
+export type ExcalidrawElement = Record<string, unknown> & {
+  id: string;
+  type: string;
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  label?: Record<string, unknown> & { text?: string };
+  customData?: Record<string, unknown> & { yapdraw?: YapdrawTag };
+};
+
+type YapdrawTag =
+  | { type: "node"; id: string }
+  | { type: "edge"; from: string; to: string }
+  | { type: "group"; id: string }
+  | { type: "icon" };
 
 export interface LLMResponse {
   elements: ExcalidrawElement[];
@@ -10,14 +24,7 @@ export interface LLMResponse {
 
 export type NodeShape = "rectangle" | "diamond" | "ellipse";
 export type NodeColor =
-  | "blue"
-  | "green"
-  | "purple"
-  | "orange"
-  | "red"
-  | "teal"
-  | "yellow"
-  | "grey";
+  "blue" | "green" | "purple" | "orange" | "red" | "teal" | "yellow" | "grey";
 export type StrokeStyle = "solid" | "dashed" | "dotted";
 export type FontStyle = "normal" | "handwritten" | "code";
 export type EdgeArrowhead = "arrow" | "bar" | "diamond" | "dot" | null;

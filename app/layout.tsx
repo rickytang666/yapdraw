@@ -30,7 +30,7 @@ export const metadata: Metadata = {
     icon: "/yapdraw_logo.png",
   },
   metadataBase: new URL(
-    process.env.NEXT_PUBLIC_BASE_URL ?? "https://yapdraw.vercel.app"
+    process.env.NEXT_PUBLIC_BASE_URL ?? "https://yapdraw.vercel.app",
   ),
   openGraph: {
     title: "YapDraw",

@@ -216,7 +216,7 @@ export default function ArchitectureDemo() {
         <div className="flex flex-col gap-1.5 sm:gap-2.5 justify-start h-[min(370px,55vh)] min-h-[320px] overflow-hidden relative z-0 pb-1 max-lg:pb-0">
           {transcriptionText.map((text, idx) => (
             <div
-              key={idx}
+              key={text}
               className={`transition-all duration-500 ease-out flex-shrink-0 w-full ${idx <= step ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4 hidden"} ${idx === step ? "opacity-100" : "opacity-40"}`}
             >
               <p

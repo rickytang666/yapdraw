@@ -3,4 +3,4 @@ export const metadata = {
   description: "Your voice is the cursor.",
 };
 
-export { default } from './landing/page'
+export { default } from "./landing/page";

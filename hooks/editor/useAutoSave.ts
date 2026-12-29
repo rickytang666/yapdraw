@@ -2,6 +2,7 @@ import {
   useRef,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useState,
   type RefObject,
 } from "react";
@@ -23,7 +24,8 @@ export function useAutoSave(
 ) {
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastVersionTimeRef = useRef<number>(Date.now());
+  const [openedAt] = useState(() => Date.now());
+  const lastVersionTimeRef = useRef(openedAt);
   const saveCountRef = useRef(0);
   const saveRef = useRef<(elements: ExcalidrawElement[]) => Promise<void>>(() =>
     Promise.resolve(),
@@ -112,7 +114,9 @@ export function useAutoSave(
     [diagramId, canvasRef],
   );
 
-  saveRef.current = save;
+  useLayoutEffect(() => {
+    saveRef.current = save;
+  }, [save]);
 
   const pauseSave = useCallback((liveElements: ExcalidrawElement[]) => {
     pausedRef.current = true;
@@ -194,8 +198,7 @@ export function useAutoSave(
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- refs stable
-  }, []);
+  }, [canvasRef]);
 
   return {
     triggerSave,

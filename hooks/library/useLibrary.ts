@@ -45,7 +45,7 @@ export function useLibrary() {
       saved.sortField ||
       saved.sortDirection
     ) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
+      // biome-ignore lint/nursery/useReactCompiler: saved preferences are only readable after mount
       setState((s) => ({
         ...s,
         activeSection:
@@ -118,7 +118,6 @@ export function useLibrary() {
           return dir * (a.createdAt - b.createdAt);
         case "lastOpenedAt":
           return dir * (a.lastOpenedAt - b.lastOpenedAt);
-        case "updatedAt":
         default:
           return dir * (a.updatedAt - b.updatedAt);
       }

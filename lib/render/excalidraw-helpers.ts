@@ -1,4 +1,4 @@
-import { ExcalidrawElement } from "@/types/diagram";
+import type { ExcalidrawElement } from "@/types/diagram";
 
 // whitelist real Excalidraw types; LLM may invent pseudo-types
 const VALID_TYPES = new Set([
@@ -19,8 +19,9 @@ const FONT_WAIT_MS = 3000;
 export async function loadLabelFonts(
   elements: ExcalidrawElement[],
 ): Promise<void> {
-  const { FONT_FAMILY, exportToCanvas } =
-    await import("@excalidraw/excalidraw");
+  const { FONT_FAMILY, exportToCanvas } = await import(
+    "@excalidraw/excalidraw"
+  );
 
   const textByFamily = new Map<number, string>();
   for (const el of elements) {
@@ -86,6 +87,7 @@ export function enrichArrows(arrows: ExcalidrawElement[]): ExcalidrawElement[] {
       backgroundColor: "transparent",
       seed: Math.floor(Math.random() * 2147483647),
       version: 1,
+      // react-doctor-disable-next-line react-doctor/insecure-crypto-risk -- Excalidraw edit number, not a secret
       versionNonce: Math.floor(Math.random() * 2147483647),
       isDeleted: false as const,
       groupIds: [],

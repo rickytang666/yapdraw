@@ -1,51 +1,71 @@
-'use client'
+"use client";
 
-import { useState } from 'react'
-import { IconEye, IconArrowBackUp } from '@tabler/icons-react'
-import type { DiagramVersion } from '@/types/library'
-import { relativeTime } from '@/lib/utils'
+import { useState } from "react";
+import { IconEye, IconArrowBackUp } from "@tabler/icons-react";
+import type { DiagramVersion } from "@/types/library";
+import { relativeTime } from "@/lib/utils";
 
 interface Props {
-  version: DiagramVersion
-  isCurrent: boolean
-  isViewing: boolean
-  onView: () => void
-  onRestore: () => void
+  version: DiagramVersion;
+  isCurrent: boolean;
+  isViewing: boolean;
+  onView: () => void;
+  onRestore: () => void;
 }
-export default function VersionEntry({ version, isCurrent, isViewing, onView, onRestore }: Props) {
-  const [hovered, setHovered] = useState(false)
+export default function VersionEntry({
+  version,
+  isCurrent,
+  isViewing,
+  onView,
+  onRestore,
+}: Props) {
+  const [hovered, setHovered] = useState(false);
 
   return (
     <div
       className={`flex items-center gap-2 px-3 py-2 rounded-lg transition-colors ${
         isViewing
-          ? 'bg-violet-500/10 border-l-2 border-violet-500'
+          ? "bg-violet-500/10 border-l-2 border-violet-500"
           : isCurrent
-          ? 'bg-zinc-800/60'
-          : 'hover:bg-zinc-800/50'
+            ? "bg-zinc-800/60"
+            : "hover:bg-zinc-800/50"
       }`}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
-      <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-        isViewing ? 'bg-violet-400' : isCurrent ? 'bg-blue-400' : 'bg-zinc-600'
-      }`} />
+      <div
+        className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+          isViewing
+            ? "bg-violet-400"
+            : isCurrent
+              ? "bg-blue-400"
+              : "bg-zinc-600"
+        }`}
+      />
 
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-1.5">
           <span className="text-[11px] text-zinc-500">v{version.version}</span>
           <span className="text-[11px] text-zinc-700">·</span>
-          <span className="text-[11px] text-zinc-500">{relativeTime(version.savedAt)}</span>
+          <span className="text-[11px] text-zinc-500">
+            {relativeTime(version.savedAt)}
+          </span>
           <span className="text-[11px] text-zinc-700">·</span>
-          <span className="text-[11px] text-zinc-600">{version.elements.length}el</span>
+          <span className="text-[11px] text-zinc-600">
+            {version.elements.length}el
+          </span>
         </div>
         {version.label && (
-          <p className="text-[10px] text-zinc-500 truncate mt-0.5">{version.label}</p>
+          <p className="text-[10px] text-zinc-500 truncate mt-0.5">
+            {version.label}
+          </p>
         )}
       </div>
 
       {isCurrent ? (
-        <span className="text-[10px] text-zinc-600 font-medium shrink-0">current</span>
+        <span className="text-[10px] text-zinc-600 font-medium shrink-0">
+          current
+        </span>
       ) : (
         <div className="flex items-center gap-1 shrink-0">
           <button
@@ -53,8 +73,8 @@ export default function VersionEntry({ version, isCurrent, isViewing, onView, on
             title="Preview this version"
             className={`flex items-center gap-1 px-1.5 py-1 rounded text-[11px] transition-colors ${
               isViewing
-                ? 'text-violet-400 bg-violet-500/20'
-                : 'text-zinc-500 hover:text-zinc-300 hover:bg-zinc-700'
+                ? "text-violet-400 bg-violet-500/20"
+                : "text-zinc-500 hover:text-zinc-300 hover:bg-zinc-700"
             }`}
           >
             <IconEye size={11} />
@@ -71,5 +91,5 @@ export default function VersionEntry({ version, isCurrent, isViewing, onView, on
         </div>
       )}
     </div>
-  )
+  );
 }

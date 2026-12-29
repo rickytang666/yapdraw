@@ -231,8 +231,8 @@ export function layoutGraph(graph: GraphResponse): {
   const boxes = new Map<string, Box>();
   for (const node of nodes) {
     const pos = g.node(node.id);
-    if (!pos) continue;
-    const size = sizes.get(node.id)!;
+    const size = sizes.get(node.id);
+    if (!pos || !size) continue;
     boxes.set(node.id, {
       x: Math.round(pos.x - size.w / 2),
       y: Math.round(pos.y - size.h / 2),
@@ -250,11 +250,11 @@ export function layoutGraph(graph: GraphResponse): {
   const groupBoxes = new Map<number, Omit<Box, "shape">>();
   for (const i of smallestFirst) {
     const inside = [
-      ...[...members[i]].map((id) => boxes.get(id)!),
+      ...[...members[i]].map((id) => boxes.get(id)),
       ...smallestFirst
         .filter((child) => parents[child] === i)
-        .map((child) => groupBoxes.get(child)!),
-    ];
+        .map((child) => groupBoxes.get(child)),
+    ].filter((b) => b !== undefined);
     const x = Math.min(...inside.map((b) => b.x)) - GROUP_PADDING;
     const y = Math.min(...inside.map((b) => b.y)) - GROUP_PADDING;
     groupBoxes.set(i, {
@@ -268,7 +268,9 @@ export function layoutGraph(graph: GraphResponse): {
   // outer groups first, so the groups inside them are drawn on top
   for (const i of smallestFirst.toReversed()) {
     const group = groups[i];
-    const { x, y, w, h } = groupBoxes.get(i)!;
+    const groupBox = groupBoxes.get(i);
+    if (!groupBox) continue;
+    const { x, y, w, h } = groupBox;
 
     const safeGroupColor = (
       group.color && group.color in GROUP_COLORS ? group.color : "grey"
@@ -406,11 +408,11 @@ export function layoutGraph(graph: GraphResponse): {
 
     const dagreEdge = g.edge({ v: edge.from, w: edge.to });
     const waypoints: Pt[] = [...(dagreEdge?.points ?? [])];
-    if (waypoints.length < 2) continue;
+    const from = boxes.get(edge.from);
+    const to = boxes.get(edge.to);
+    if (waypoints.length < 2 || !from || !to) continue;
 
     const last = waypoints.length - 1;
-    const from = boxes.get(edge.from)!;
-    const to = boxes.get(edge.to)!;
     waypoints[0] = sideMiddle(from, waypoints[1], direction);
     waypoints[last] = sideMiddle(to, waypoints[last - 1], direction);
 

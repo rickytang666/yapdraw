@@ -11,7 +11,7 @@ import {
   type ComponentProps,
 } from "react";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
-import { ExcalidrawElement, BinaryFileData } from "@/types/diagram";
+import type { ExcalidrawElement, BinaryFileData } from "@/types/diagram";
 import {
   mergeElements,
   prepareForConversion,
@@ -30,6 +30,11 @@ export interface ExcalidrawCanvasHandle {
   exportPng: (name: string) => Promise<void>;
   exportSvg: (name: string) => Promise<void>;
 }
+
+type AddFilesInput = Parameters<ExcalidrawImperativeAPI["addFiles"]>[0];
+type SceneElements = Parameters<
+  ExcalidrawImperativeAPI["updateScene"]
+>[0]["elements"];
 
 const BROWSER_CANVAS_LIMIT = 16384;
 
@@ -66,7 +71,7 @@ const ExcalidrawCanvas = forwardRef<ExcalidrawCanvasHandle, Props>(
       typeof import("@excalidraw/excalidraw").exportToSvg | null
     >(null);
 
-    const initialDataRef = useRef<
+    const [initialData, setInitialData] = useState<
       | {
           elements: ExcalidrawElement[];
           files?: Record<string, BinaryFileData>;
@@ -74,14 +79,10 @@ const ExcalidrawCanvas = forwardRef<ExcalidrawCanvasHandle, Props>(
       | undefined
     >(undefined);
     const [hasMountedWithData, setHasMountedWithData] = useState(false);
-    const [safeMax, setSafeMax] = useState(4096);
+    const [safeMax] = useState(getSafeMaxDimension);
     const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
     const scrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const updateSeqRef = useRef(0);
-
-    useEffect(() => {
-      setSafeMax(getSafeMaxDimension());
-    }, []);
 
     useEffect(() => {
       return () => {
@@ -91,8 +92,7 @@ const ExcalidrawCanvas = forwardRef<ExcalidrawCanvasHandle, Props>(
     }, []);
 
     useEffect(() => {
-      if (!hasMountedWithData || !initialDataRef.current?.elements?.length)
-        return;
+      if (!hasMountedWithData || !initialData?.elements.length) return;
       scrollTimeoutRef.current = setTimeout(() => {
         scrollTimeoutRef.current = null;
         apiRef.current?.scrollToContent(undefined, {
@@ -103,8 +103,9 @@ const ExcalidrawCanvas = forwardRef<ExcalidrawCanvasHandle, Props>(
       return () => {
         if (scrollTimeoutRef.current) clearTimeout(scrollTimeoutRef.current);
       };
-    }, [hasMountedWithData]);
+    }, [hasMountedWithData, initialData]);
 
+    // biome-ignore lint/correctness/useExhaustiveDependencies: Excalidraw reads its initial data once, at mount
     useEffect(() => {
       import("@excalidraw/excalidraw").then(async (mod) => {
         if (initialElements && initialElements.length > 0) {
@@ -120,14 +121,13 @@ const ExcalidrawCanvas = forwardRef<ExcalidrawCanvasHandle, Props>(
                 >[0],
                 { regenerateIds: false },
               );
-          initialDataRef.current = { elements, files: initialFiles };
+          setInitialData({ elements, files: initialFiles });
         }
         setExcalidraw(() => mod.Excalidraw);
         setConvertToExcalidrawElements(() => mod.convertToExcalidrawElements);
         setExportToBlob(() => mod.exportToBlob);
         setExportToSvg(() => mod.exportToSvg);
       });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only excalidraw import
     }, []);
 
     useImperativeHandle(ref, () => ({
@@ -143,10 +143,7 @@ const ExcalidrawCanvas = forwardRef<ExcalidrawCanvasHandle, Props>(
 
         // addFiles before updateScene so image els resolve
         if (files.length > 0) {
-          const fileMap: Record<string, unknown> = {};
-          for (const f of files) fileMap[f.id] = f;
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          apiRef.current.addFiles(fileMap as any);
+          apiRef.current.addFiles(files as AddFilesInput);
         }
 
         // native elements (version/versionNonce): skip convert — preserves bindings + z-order
@@ -155,15 +152,17 @@ const ExcalidrawCanvas = forwardRef<ExcalidrawCanvasHandle, Props>(
           isNativeFormat(incoming[0] as Record<string, unknown>)
         ) {
           if (replace) {
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            apiRef.current.updateScene({ elements: incoming as any });
+            apiRef.current.updateScene({
+              elements: incoming as unknown as SceneElements,
+            });
           } else {
             const existing = [
               ...apiRef.current.getSceneElements(),
             ] as ExcalidrawElement[];
             const merged = mergeElements(existing, incoming);
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            apiRef.current.updateScene({ elements: merged as any });
+            apiRef.current.updateScene({
+              elements: merged as unknown as SceneElements,
+            });
           }
           apiRef.current.scrollToContent(undefined, {
             fitToContent: true,
@@ -210,8 +209,7 @@ const ExcalidrawCanvas = forwardRef<ExcalidrawCanvasHandle, Props>(
 
         if (replace) {
           apiRef.current.updateScene({
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            elements: stripIndex(allElements) as any,
+            elements: stripIndex(allElements) as unknown as SceneElements,
           });
         } else {
           const existing = [
@@ -219,8 +217,7 @@ const ExcalidrawCanvas = forwardRef<ExcalidrawCanvasHandle, Props>(
           ] as ExcalidrawElement[];
           const merged = mergeElements(existing, allElements);
           apiRef.current.updateScene({
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            elements: stripIndex(merged) as any,
+            elements: stripIndex(merged) as unknown as SceneElements,
           });
         }
 
@@ -238,11 +235,7 @@ const ExcalidrawCanvas = forwardRef<ExcalidrawCanvasHandle, Props>(
 
       getFiles() {
         if (!apiRef.current) return {};
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        return apiRef.current.getFiles() as any as Record<
-          string,
-          BinaryFileData
-        >;
+        return apiRef.current.getFiles() as Record<string, BinaryFileData>;
       },
 
       async exportPng(name: string) {
@@ -358,9 +351,7 @@ const ExcalidrawCanvas = forwardRef<ExcalidrawCanvasHandle, Props>(
       >
         <Excalidraw
           initialData={
-            initialDataRef.current as ComponentProps<
-              typeof Excalidraw
-            >["initialData"]
+            initialData as ComponentProps<typeof Excalidraw>["initialData"]
           }
           excalidrawAPI={(api: ExcalidrawImperativeAPI) => {
             apiRef.current = api;

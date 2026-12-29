@@ -86,6 +86,7 @@ Deploy your own instance in a few steps:
 1. Fork this repo
 2. Create a [Vercel](https://vercel.com) project and import the fork
 3. Add the required environment variables in Vercel's project settings:
+
    ```bash
    DEEPGRAM_API_KEY=...
    GROQ_API_KEY=...

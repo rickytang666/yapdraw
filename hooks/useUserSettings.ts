@@ -50,7 +50,7 @@ function subscribe(onChange: () => void) {
 
   const onStorage = () => {
     clientCache = load();
-    listeners.forEach((l) => l());
+    for (const notify of listeners) notify();
   };
   window.addEventListener("storage", onStorage);
 
@@ -58,7 +58,7 @@ function subscribe(onChange: () => void) {
     didScheduleHydrate = true;
     clientCache = load();
     queueMicrotask(() => {
-      listeners.forEach((l) => l());
+      for (const notify of listeners) notify();
     });
   }
 
@@ -87,7 +87,7 @@ export function useUserSettings() {
       } catch {
         /* ignore quota / private mode */
       }
-      listeners.forEach((l) => l());
+      for (const notify of listeners) notify();
     },
     [],
   );

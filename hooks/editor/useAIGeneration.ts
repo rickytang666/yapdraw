@@ -38,12 +38,12 @@ export function useAIGeneration({ id, diagram, canvasRef, settings }: Options) {
   } | null>(null);
 
   useEffect(() => {
-    if (diagram && !lastGraphInitRef.current && diagram.graph) {
-      setLastGraph(diagram.graph);
-      lastGraphInitRef.current = true;
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [diagram?.id]);
+    if (!diagram || lastGraphInitRef.current) return;
+    // only the first load counts; later graphs come from generation
+    lastGraphInitRef.current = true;
+    // biome-ignore lint/nursery/useReactCompiler: the diagram loads from IndexedDB after the first render
+    if (diagram.graph) setLastGraph(diagram.graph);
+  }, [diagram]);
 
   function showError(msg: string) {
     if (errorTimerRef.current) clearTimeout(errorTimerRef.current);
@@ -160,20 +160,20 @@ export function useAIGeneration({ id, diagram, canvasRef, settings }: Options) {
       await render;
 
       await aiHistory.recordChange(
-        versionId!,
+        versionId,
         text,
         liveElements as ExcalidrawElement[],
         elements,
       );
       await db.diagrams.update(id, {
-        transcript: (diagram.transcript + "\n" + text).trim(),
+        transcript: `${diagram.transcript}\n${text}`.trim(),
         metadata: { ...diagram.metadata, generatedVia: "voice" },
         graph,
       });
     } catch (err) {
       if (err instanceof Error && err.name === "AbortError") return;
       if (!session) {
-        await db.versions.delete(versionId!);
+        await db.versions.delete(versionId);
         lastAIVersionIdRef.current = null;
       }
       if (err instanceof Error && err.name === "TimeoutError") {

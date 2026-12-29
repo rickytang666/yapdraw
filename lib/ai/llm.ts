@@ -119,7 +119,7 @@ export async function generateDiagram(
   files: import("@/types/diagram").BinaryFileData[];
 }> {
   const userMessage = currentGraph
-    ? `Current diagram:\n${JSON.stringify(currentGraph)}\n\n${manualEditDebrief ? manualEditDebrief.text + "\n\n" : ""}Latest instruction:\n${transcript}`
+    ? `Current diagram:\n${JSON.stringify(currentGraph)}\n\n${manualEditDebrief ? `${manualEditDebrief.text}\n\n` : ""}Latest instruction:\n${transcript}`
     : transcript;
 
   const response = await requestCompletion(

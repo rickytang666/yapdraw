@@ -29,7 +29,7 @@ export default function SettingsPanel({ settings, onSave, onClose }: Props) {
     onClose();
   }
 
-  const placeholder = PROVIDERS.find((p) => p.id === provider)!.placeholder;
+  const placeholder = PROVIDERS.find((p) => p.id === provider)?.placeholder;
 
   return (
     <div

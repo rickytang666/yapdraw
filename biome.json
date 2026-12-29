@@ -8,6 +8,9 @@
   "files": {
     "includes": ["**", "!pnpm-lock.yaml"]
   },
+  "assist": {
+    "enabled": false
+  },
   "formatter": {
     "indentStyle": "space"
   },
@@ -34,13 +37,13 @@
       "correctness": {
         "noBeforeInteractiveScriptOutsideDocument": "error",
         "noNextAsyncClientComponent": "error",
-        "useExhaustiveDependencies": "warn"
+        "useExhaustiveDependencies": "error"
       },
       "nursery": {
         "noReactDirectStateMutation": "error",
         "noTripleSlashReference": "error",
         "useNextScriptForGoogleAnalytics": "error",
-        "useReactCompiler": "warn"
+        "useReactCompiler": "error"
       },
       "performance": {
         "noSyncScripts": "error"
@@ -52,10 +55,10 @@
         "useSpreadOverApply": "error"
       },
       "suspicious": {
-        "noArrayIndexKey": "warn",
+        "noArrayIndexKey": "error",
         "noUnusedExpressions": "error",
         "noVar": "error",
-        "useIterableCallbackReturn": "warn"
+        "useIterableCallbackReturn": "error"
       }
     }
   }
