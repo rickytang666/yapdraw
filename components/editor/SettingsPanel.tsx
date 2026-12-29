@@ -82,7 +82,7 @@ export default function SettingsPanel({ settings, onSave, onClose }: Props) {
               className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 text-foreground placeholder-placeholder focus:outline-none focus:ring-2 focus:ring-primary"
             />
             <p className="text-xs text-placeholder">
-              Leave blank to use our free tier — Groq (Llama 3.3 70B)
+              Leave blank to use our free tier: Groq (Qwen3.8 27B)
             </p>
           </div>
         </div>

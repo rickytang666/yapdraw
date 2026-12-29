@@ -129,12 +129,7 @@ export function useAIGeneration({ id, diagram, canvasRef, settings }: Options) {
       if (data.usedFallback)
         showError("api key invalid — used free tier instead");
       if (!res.ok || !data.elements) {
-        console.error("generate-diagram failed:", data.error ?? data);
-        if (!session) {
-          await db.versions.delete(versionId!);
-          lastAIVersionIdRef.current = null;
-        }
-        return;
+        throw new Error(data.error ?? "response had no elements");
       }
 
       const {

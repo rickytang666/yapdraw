@@ -16,33 +16,73 @@ const USER_PROVIDERS: Record<UserProvider, { baseURL: string; model: string }> =
   {
     openrouter: {
       baseURL: "https://openrouter.ai/api/v1",
-      model: "google/gemini-3.1-flash-lite-preview",
+      model: "google/gemini-3.5-flash-lite",
     },
     google: {
       baseURL: "https://generativelanguage.googleapis.com/v1beta/openai/",
-      model: "gemini-3.1-flash-lite-preview",
+      model: "gemini-3.5-flash-lite",
     },
   };
 
-// Groq fallback; key from server env only
+// Google wraps errors in an array, which the OpenAI SDK reads as an empty body
+async function fetchUnwrappingErrors(
+  url: string | URL | Request,
+  init?: RequestInit,
+): Promise<Response> {
+  const res = await fetch(url, init);
+  if (res.ok) return res;
+  const body = await res.text();
+  return new Response(body.trim().replace(/^\[([\s\S]*)\]$/, "$1"), res);
+}
+
+// free tier; key from server env only
 const groqClient = new OpenAI({
   baseURL: "https://api.groq.com/openai/v1",
   apiKey: process.env.GROQ_API_KEY || "EMPTY",
+  // fail fast: both models must fit in the browser's 30s request timeout
+  timeout: 14_000,
+  maxRetries: 0,
 });
-const GROQ_MODEL = "llama-3.3-70b-versatile";
+const GROQ_MODEL = {
+  model: "qwen/qwen3.8-27b",
+  temperature: 0.2,
+  reasoning_effort: "none",
+} as const;
+const GROQ_FALLBACK_MODEL = {
+  model: "openai/gpt-oss-120b",
+  temperature: 0.2,
+  reasoning_effort: "low",
+} as const;
 
-function resolveClient(config?: ProviderConfig | null): {
-  client: OpenAI;
-  model: string;
-} {
+async function requestCompletion(
+  messages: OpenAI.Chat.ChatCompletionMessageParam[],
+  config?: ProviderConfig | null,
+): Promise<OpenAI.Chat.ChatCompletion> {
+  const params = { messages, max_tokens: 3000 };
+
   if (config?.apiKey) {
-    const p = USER_PROVIDERS[config.provider];
-    return {
-      client: new OpenAI({ baseURL: p.baseURL, apiKey: config.apiKey }),
-      model: p.model,
-    };
+    const { baseURL, model } = USER_PROVIDERS[config.provider];
+    const client = new OpenAI({
+      baseURL,
+      apiKey: config.apiKey,
+      fetch: fetchUnwrappingErrors,
+    });
+    // no temperature: Gemini 3.5 deprecates it and later models may reject it
+    return client.chat.completions.create({ ...params, model });
   }
-  return { client: groqClient, model: GROQ_MODEL };
+
+  try {
+    return await groqClient.chat.completions.create({
+      ...params,
+      ...GROQ_MODEL,
+    });
+  } catch (err) {
+    console.warn(`${GROQ_MODEL.model} failed, using fallback model:`, err);
+    return groqClient.chat.completions.create({
+      ...params,
+      ...GROQ_FALLBACK_MODEL,
+    });
+  }
 }
 
 function extractJSON(content: string): string {
@@ -82,17 +122,13 @@ export async function generateDiagram(
     ? `Current diagram:\n${JSON.stringify(currentGraph)}\n\n${manualEditDebrief ? manualEditDebrief.text + "\n\n" : ""}Latest instruction:\n${transcript}`
     : transcript;
 
-  const { client, model } = resolveClient(providerConfig);
-
-  const response = await client.chat.completions.create({
-    model,
-    messages: [
+  const response = await requestCompletion(
+    [
       { role: "system", content: getSystemPrompt(diagramType) },
       { role: "user", content: userMessage },
     ],
-    temperature: 0.2,
-    max_tokens: 3000,
-  });
+    providerConfig,
+  );
   const content = response.choices[0]?.message?.content ?? "";
   if (!content) throw new Error("LLM returned empty content");
 
