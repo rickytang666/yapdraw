@@ -18,6 +18,12 @@ import {
   enrichArrows,
   loadLabelFonts,
 } from "@/lib/render/excalidraw-helpers";
+import {
+  downloadPng,
+  downloadSvg,
+  renderThumbnail,
+  type Scene,
+} from "@/lib/render/export-image";
 
 export interface ExcalidrawCanvasHandle {
   updateDiagram: (
@@ -48,6 +54,10 @@ function isNativeFormat(el: Record<string, unknown>): boolean {
   return el.version != null || el.versionNonce != null;
 }
 
+function readScene(api: ExcalidrawImperativeAPI): Scene {
+  return { elements: api.getSceneElements(), files: api.getFiles() };
+}
+
 interface Props {
   initialElements?: ExcalidrawElement[];
   initialFiles?: Record<string, BinaryFileData>;
@@ -67,12 +77,7 @@ const ExcalidrawCanvas = forwardRef<ExcalidrawCanvasHandle, Props>(
         | typeof import("@excalidraw/excalidraw").convertToExcalidrawElements
         | null
       >(null);
-    const [exportToBlob, setExportToBlob] = useState<
-      typeof import("@excalidraw/excalidraw").exportToBlob | null
-    >(null);
-    const [exportToSvg, setExportToSvg] = useState<
-      typeof import("@excalidraw/excalidraw").exportToSvg | null
-    >(null);
+    const [hasLoadFailed, setHasLoadFailed] = useState(false);
 
     const [initialData, setInitialData] = useState<
       | {
@@ -110,7 +115,8 @@ const ExcalidrawCanvas = forwardRef<ExcalidrawCanvasHandle, Props>(
 
     // biome-ignore lint/correctness/useExhaustiveDependencies: Excalidraw reads its initial data once, at mount
     useEffect(() => {
-      import("@excalidraw/excalidraw").then(async (mod) => {
+      async function loadCanvas() {
+        const mod = await import("@excalidraw/excalidraw");
         if (initialElements && initialElements.length > 0) {
           const isNative = isNativeFormat(
             initialElements[0] as Record<string, unknown>,
@@ -128,9 +134,13 @@ const ExcalidrawCanvas = forwardRef<ExcalidrawCanvasHandle, Props>(
         }
         setExcalidraw(() => mod.Excalidraw);
         setConvertToExcalidrawElements(() => mod.convertToExcalidrawElements);
-        setExportToBlob(() => mod.exportToBlob);
-        setExportToSvg(() => mod.exportToSvg);
+      }
+
+      loadCanvas().catch((err) => {
+        console.error("canvas failed to load:", err);
+        setHasLoadFailed(true);
       });
+      // react-doctor-disable-next-line react-doctor/exhaustive-deps -- Excalidraw reads its initial data once, at mount
     }, []);
 
     useImperativeHandle(ref, () => ({
@@ -242,78 +252,16 @@ const ExcalidrawCanvas = forwardRef<ExcalidrawCanvasHandle, Props>(
       },
 
       async exportPng(name: string) {
-        if (!apiRef.current || !exportToBlob) return;
-        const elements = apiRef.current.getSceneElements();
-        if (elements.length === 0) return;
-        const blob = await exportToBlob({
-          elements: elements as Parameters<typeof exportToBlob>[0]["elements"],
-          appState: {
-            exportBackground: true,
-            exportWithDarkMode: false,
-          } as Parameters<typeof exportToBlob>[0]["appState"],
-          files: apiRef.current.getFiles(),
-        });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `${name}.png`;
-        a.click();
-        URL.revokeObjectURL(url);
+        if (apiRef.current) await downloadPng(readScene(apiRef.current), name);
       },
 
       async exportSvg(name: string) {
-        if (!apiRef.current || !exportToSvg) return;
-        const elements = apiRef.current.getSceneElements();
-        if (elements.length === 0) return;
-        const svg = await exportToSvg({
-          elements: elements as Parameters<typeof exportToSvg>[0]["elements"],
-          appState: {
-            exportBackground: true,
-            exportWithDarkMode: false,
-          } as Parameters<typeof exportToSvg>[0]["appState"],
-          files: apiRef.current.getFiles(),
-        });
-        const serialized = new XMLSerializer().serializeToString(svg);
-        const blob = new Blob([serialized], { type: "image/svg+xml" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `${name}.svg`;
-        a.click();
-        URL.revokeObjectURL(url);
+        if (apiRef.current) await downloadSvg(readScene(apiRef.current), name);
       },
 
       async exportThumbnail() {
-        if (!apiRef.current || !exportToBlob) return "";
-        try {
-          const elements = apiRef.current.getSceneElements();
-          if (elements.length === 0) return "";
-          const blob = await exportToBlob({
-            elements: elements as Parameters<
-              typeof exportToBlob
-            >[0]["elements"],
-            appState: {
-              exportBackground: true,
-              exportWithDarkMode: false,
-            } as Parameters<typeof exportToBlob>[0]["appState"],
-            files: apiRef.current.getFiles(),
-            getDimensions: (width: number, height: number) => {
-              const scale = Math.min(400 / width, 300 / height, 1);
-              return {
-                width: Math.round(width * scale),
-                height: Math.round(height * scale),
-                scale,
-              };
-            },
-          });
-          return new Promise<string>((resolve) => {
-            const reader = new FileReader();
-            reader.onloadend = () => resolve(reader.result as string);
-            reader.readAsDataURL(blob);
-          });
-        } catch {
-          return "";
-        }
+        if (!apiRef.current) return "";
+        return renderThumbnail(readScene(apiRef.current));
       },
     }));
 
@@ -349,7 +297,21 @@ const ExcalidrawCanvas = forwardRef<ExcalidrawCanvasHandle, Props>(
           className="flex items-center justify-center bg-white w-full h-full self-stretch"
           style={wrapperStyle}
         >
-          <span className="text-[#94A3B8]">Loading canvas…</span>
+          {hasLoadFailed ? (
+            <div role="alert" className="flex flex-col items-center gap-3">
+              <span className="text-sm text-muted">
+                The canvas couldn&apos;t load. Check your connection.
+              </span>
+              <button
+                onClick={() => window.location.reload()}
+                className="px-3 py-1.5 rounded-md text-sm font-medium bg-primary hover:bg-primary-hover text-white transition-colors"
+              >
+                Reload
+              </button>
+            </div>
+          ) : (
+            <span className="text-[#94A3B8]">Loading canvas…</span>
+          )}
         </div>
       );
     }
