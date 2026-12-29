@@ -120,6 +120,7 @@ export function useAIGeneration({ id, diagram, canvasRef, settings }: Options) {
         body: JSON.stringify({
           transcript: text,
           currentGraph: hasCanvas ? lastGraph : null,
+          diagramType: diagram.diagramType,
           manualEditDebrief: debrief,
           providerConfig: {
             provider: settings.provider,
