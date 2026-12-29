@@ -37,7 +37,11 @@ export default function EditorPage({ params }: Props) {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const { settings, setSettings } = useUserSettings();
 
-  const diagram = useLiveQuery(() => db.diagrams.get(id), [id]);
+  // undefined means still loading, null means no such diagram
+  const diagram = useLiveQuery(
+    async () => (await db.diagrams.get(id)) ?? null,
+    [id],
+  );
 
   const loadedId = diagram?.id;
   useEffect(() => {
@@ -64,7 +68,8 @@ export default function EditorPage({ params }: Props) {
   } = useAIGeneration({ id, diagram, canvasRef, settings });
 
   useEffect(() => {
-    if (diagram === null) router.replace("/");
+    // react-doctor-disable-next-line react-doctor/nextjs-no-client-side-redirect -- diagrams live in IndexedDB, which the server can't read
+    if (diagram === null) router.replace("/library");
   }, [diagram, router]);
 
   function triggerRestoreAnimation() {
@@ -108,7 +113,7 @@ export default function EditorPage({ params }: Props) {
     await db.diagrams.update(id, { locked: !diagram.locked });
   }
 
-  if (diagram === undefined) {
+  if (!diagram) {
     return (
       <div className="flex items-center justify-center h-screen bg-background text-subtle">
         Loading…
