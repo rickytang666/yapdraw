@@ -1,0 +1,62 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "files": {
+    "includes": ["**", "!pnpm-lock.yaml"]
+  },
+  "formatter": {
+    "indentStyle": "space"
+  },
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
+    }
+  },
+  "linter": {
+    "domains": {
+      "next": "recommended",
+      "react": "recommended"
+    },
+    "rules": {
+      "a11y": {
+        "preset": "none",
+        "noAriaUnsupportedElements": "error",
+        "useAltText": "error",
+        "useAriaPropsForRole": "error",
+        "useAriaPropsSupportedByRole": "error",
+        "useValidAriaProps": "error",
+        "useValidAriaValues": "error"
+      },
+      "correctness": {
+        "noBeforeInteractiveScriptOutsideDocument": "error",
+        "noNextAsyncClientComponent": "error",
+        "useExhaustiveDependencies": "warn"
+      },
+      "nursery": {
+        "noReactDirectStateMutation": "error",
+        "noTripleSlashReference": "error",
+        "useNextScriptForGoogleAnalytics": "error",
+        "useReactCompiler": "warn"
+      },
+      "performance": {
+        "noSyncScripts": "error"
+      },
+      "style": {
+        "noCommonJs": "error",
+        "noNamespace": "error",
+        "useAsConstAssertion": "error",
+        "useSpreadOverApply": "error"
+      },
+      "suspicious": {
+        "noArrayIndexKey": "warn",
+        "noUnusedExpressions": "error",
+        "noVar": "error",
+        "useIterableCallbackReturn": "warn"
+      }
+    }
+  }
+}
