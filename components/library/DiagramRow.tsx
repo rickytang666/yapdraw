@@ -72,6 +72,7 @@ export default function DiagramRow({
 
       <div className="w-10 h-7 bg-background rounded overflow-hidden shrink-0 border border-border-subtle">
         {diagram.thumbnail ? (
+          // biome-ignore lint/performance/noImgElement: thumbnails are data URLs, which next/image cannot optimize
           <img
             src={diagram.thumbnail}
             alt={diagram.name}

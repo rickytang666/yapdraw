@@ -6,15 +6,14 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "@/lib/db";
 import { nanoid } from "nanoid";
 import ExcalidrawCanvas, {
-  ExcalidrawCanvasHandle,
+  type ExcalidrawCanvasHandle,
 } from "@/components/editor/ExcalidrawCanvas";
 import VoicePanel, {
   type VoicePanelHandle,
 } from "@/components/editor/VoicePanel";
 import EditorTopBar from "@/components/editor/EditorTopBar";
-import { type EditorMenuHandle } from "@/components/editor/EditorMenu";
+import type { EditorMenuHandle } from "@/components/editor/EditorMenu";
 import { useAutoSave } from "@/hooks/editor/useAutoSave";
-import { useVersionHistory } from "@/hooks/editor/useVersionHistory";
 import { useAIGeneration } from "@/hooks/editor/useAIGeneration";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 import type { Diagram } from "@/types/library";
@@ -53,7 +52,6 @@ export default function EditorPage({ params }: Props) {
     pauseSave,
     resumeSave,
   } = useAutoSave(id, canvasRef);
-  const { restoreVersion } = useVersionHistory(id);
   const {
     loadingPhase,
     isLoading,
@@ -118,7 +116,7 @@ export default function EditorPage({ params }: Props) {
   return (
     <div className="flex flex-col h-screen w-screen overflow-hidden bg-background">
       <EditorTopBar
-        diagram={diagram!}
+        diagram={diagram}
         saveStatus={saveStatus}
         onBack={() => router.push("/library")}
         onRename={(name) =>
@@ -190,8 +188,8 @@ export default function EditorPage({ params }: Props) {
             />
             <ExcalidrawCanvas
               ref={canvasRef}
-              initialElements={diagram!.elements}
-              initialFiles={diagram!.files ?? {}}
+              initialElements={diagram.elements}
+              initialFiles={diagram.files ?? {}}
               onChange={(elements) => triggerSave(elements)}
             />
             {loadingPhase !== "idle" && (

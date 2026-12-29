@@ -1,4 +1,4 @@
-import { ExcalidrawElement } from "@/types/diagram";
+import type { ExcalidrawElement } from "@/types/diagram";
 
 // whitelist real Excalidraw types; LLM may invent pseudo-types
 const VALID_TYPES = new Set([

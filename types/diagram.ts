@@ -1,5 +1,20 @@
-// Raw Excalidraw element (native format after layout)
-export type ExcalidrawElement = Record<string, any> & { id: string };
+// Raw Excalidraw element (native format after layout), with only the fields we read typed
+export type ExcalidrawElement = Record<string, unknown> & {
+  id: string;
+  type: string;
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  label?: Record<string, unknown> & { text?: string };
+  customData?: Record<string, unknown> & { yapdraw?: YapdrawTag };
+};
+
+type YapdrawTag =
+  | { type: "node"; id: string }
+  | { type: "edge"; from: string; to: string }
+  | { type: "group"; id: string }
+  | { type: "icon" };
 
 export interface LLMResponse {
   elements: ExcalidrawElement[];

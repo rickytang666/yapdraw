@@ -160,20 +160,20 @@ export function useAIGeneration({ id, diagram, canvasRef, settings }: Options) {
       await render;
 
       await aiHistory.recordChange(
-        versionId!,
+        versionId,
         text,
         liveElements as ExcalidrawElement[],
         elements,
       );
       await db.diagrams.update(id, {
-        transcript: (diagram.transcript + "\n" + text).trim(),
+        transcript: `${diagram.transcript}\n${text}`.trim(),
         metadata: { ...diagram.metadata, generatedVia: "voice" },
         graph,
       });
     } catch (err) {
       if (err instanceof Error && err.name === "AbortError") return;
       if (!session) {
-        await db.versions.delete(versionId!);
+        await db.versions.delete(versionId);
         lastAIVersionIdRef.current = null;
       }
       if (err instanceof Error && err.name === "TimeoutError") {

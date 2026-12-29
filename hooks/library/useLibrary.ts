@@ -118,7 +118,6 @@ export function useLibrary() {
           return dir * (a.createdAt - b.createdAt);
         case "lastOpenedAt":
           return dir * (a.lastOpenedAt - b.lastOpenedAt);
-        case "updatedAt":
         default:
           return dir * (a.updatedAt - b.updatedAt);
       }

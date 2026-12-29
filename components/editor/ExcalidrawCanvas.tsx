@@ -11,7 +11,7 @@ import {
   type ComponentProps,
 } from "react";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
-import { ExcalidrawElement, BinaryFileData } from "@/types/diagram";
+import type { ExcalidrawElement, BinaryFileData } from "@/types/diagram";
 import {
   mergeElements,
   prepareForConversion,
@@ -30,6 +30,11 @@ export interface ExcalidrawCanvasHandle {
   exportPng: (name: string) => Promise<void>;
   exportSvg: (name: string) => Promise<void>;
 }
+
+type AddFilesInput = Parameters<ExcalidrawImperativeAPI["addFiles"]>[0];
+type SceneElements = Parameters<
+  ExcalidrawImperativeAPI["updateScene"]
+>[0]["elements"];
 
 const BROWSER_CANVAS_LIMIT = 16384;
 
@@ -138,9 +143,7 @@ const ExcalidrawCanvas = forwardRef<ExcalidrawCanvasHandle, Props>(
 
         // addFiles before updateScene so image els resolve
         if (files.length > 0) {
-          const fileMap: Record<string, unknown> = {};
-          for (const f of files) fileMap[f.id] = f;
-          apiRef.current.addFiles(fileMap as any);
+          apiRef.current.addFiles(files as AddFilesInput);
         }
 
         // native elements (version/versionNonce): skip convert — preserves bindings + z-order
@@ -149,13 +152,17 @@ const ExcalidrawCanvas = forwardRef<ExcalidrawCanvasHandle, Props>(
           isNativeFormat(incoming[0] as Record<string, unknown>)
         ) {
           if (replace) {
-            apiRef.current.updateScene({ elements: incoming as any });
+            apiRef.current.updateScene({
+              elements: incoming as unknown as SceneElements,
+            });
           } else {
             const existing = [
               ...apiRef.current.getSceneElements(),
             ] as ExcalidrawElement[];
             const merged = mergeElements(existing, incoming);
-            apiRef.current.updateScene({ elements: merged as any });
+            apiRef.current.updateScene({
+              elements: merged as unknown as SceneElements,
+            });
           }
           apiRef.current.scrollToContent(undefined, {
             fitToContent: true,
@@ -202,7 +209,7 @@ const ExcalidrawCanvas = forwardRef<ExcalidrawCanvasHandle, Props>(
 
         if (replace) {
           apiRef.current.updateScene({
-            elements: stripIndex(allElements) as any,
+            elements: stripIndex(allElements) as unknown as SceneElements,
           });
         } else {
           const existing = [
@@ -210,7 +217,7 @@ const ExcalidrawCanvas = forwardRef<ExcalidrawCanvasHandle, Props>(
           ] as ExcalidrawElement[];
           const merged = mergeElements(existing, allElements);
           apiRef.current.updateScene({
-            elements: stripIndex(merged) as any,
+            elements: stripIndex(merged) as unknown as SceneElements,
           });
         }
 
@@ -228,10 +235,7 @@ const ExcalidrawCanvas = forwardRef<ExcalidrawCanvasHandle, Props>(
 
       getFiles() {
         if (!apiRef.current) return {};
-        return apiRef.current.getFiles() as any as Record<
-          string,
-          BinaryFileData
-        >;
+        return apiRef.current.getFiles() as Record<string, BinaryFileData>;
       },
 
       async exportPng(name: string) {

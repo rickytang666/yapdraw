@@ -118,6 +118,7 @@ export default function DiagramCard({
       >
         <div className="h-36 bg-background flex items-center justify-center overflow-hidden shrink-0">
           {diagram.thumbnail ? (
+            // biome-ignore lint/performance/noImgElement: thumbnails are data URLs, which next/image cannot optimize
             <img
               src={diagram.thumbnail}
               alt={diagram.name}

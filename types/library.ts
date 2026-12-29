@@ -1,4 +1,4 @@
-import { ExcalidrawElement, BinaryFileData } from "./diagram";
+import type { ExcalidrawElement, BinaryFileData } from "./diagram";
 
 // ─── Enums & Literals ───────────────────────────────────────────
 

@@ -1,4 +1,4 @@
-import { NextRequest } from "next/server";
+import type { NextRequest } from "next/server";
 import { generateDiagram } from "@/lib/ai/llm";
 import type { ProviderConfig } from "@/lib/ai/llm";
 import type { GraphResponse } from "@/types/diagram";
