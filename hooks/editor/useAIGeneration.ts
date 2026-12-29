@@ -132,13 +132,15 @@ export function useAIGeneration({ id, diagram, canvasRef, settings }: Options) {
           AbortSignal.timeout(30000),
         ]),
       });
+      if (!res.ok) {
+        const reply = await res.text();
+        throw new Error(`diagram request failed (${res.status}): ${reply}`);
+      }
       const data = await res.json();
       if (data.skipped) return;
       if (data.usedFallback)
         showError("api key invalid — used free tier instead");
-      if (!res.ok || !data.elements) {
-        throw new Error(data.error ?? "response had no elements");
-      }
+      if (!data.elements) throw new Error("response had no elements");
 
       const {
         elements,

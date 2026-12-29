@@ -14,6 +14,7 @@ import {
   siRedis,
   siDatadog,
   siClerk,
+  type SimpleIcon,
 } from "simple-icons";
 
 const indieFlower = Indie_Flower({ subsets: ["latin"], weight: "400" });
@@ -30,6 +31,132 @@ const transcriptionText = [
   "...Datadog watching the gateway too.",
   "...and Cloudflare sitting in front of the Go backend.",
 ];
+
+// Tailwind only generates classes it can read whole, so positions and offsets stay as full class names
+const SERVICES = [
+  {
+    label: "Frontend",
+    icon: siReact,
+    position: "top-[180px] left-[40px]",
+    hiddenOffset: "scale-95",
+    visibleFrom: 0,
+  },
+  {
+    label: "API Gateway",
+    icon: siFastify,
+    position: "top-[180px] left-[180px]",
+    hiddenOffset: "-translate-x-4",
+    visibleFrom: 1,
+  },
+  {
+    label: "Clerk",
+    icon: siClerk,
+    position: "top-[320px] left-[180px]",
+    hiddenOffset: "-translate-y-4",
+    visibleFrom: 2,
+  },
+  {
+    label: "Core Service",
+    icon: siGo,
+    position: "top-[180px] left-[320px]",
+    hiddenOffset: "-translate-x-4",
+    visibleFrom: 3,
+  },
+  {
+    label: "Kafka Topic",
+    icon: siApachekafka,
+    position: "top-[180px] left-[460px]",
+    hiddenOffset: "-translate-x-4",
+    visibleFrom: 4,
+  },
+  {
+    label: "Redis Cache",
+    icon: siRedis,
+    position: "top-[40px] left-[320px]",
+    hiddenOffset: "translate-y-4",
+    visibleFrom: 7,
+  },
+  {
+    label: "Datadog Agent",
+    icon: siDatadog,
+    position: "top-[40px] left-[180px]",
+    hiddenOffset: "translate-y-4",
+    visibleFrom: 8,
+  },
+  {
+    label: "Cloudflare",
+    icon: siCloudflare,
+    position: "top-[320px] left-[320px]",
+    hiddenOffset: "translate-y-4",
+    visibleFrom: 9,
+  },
+];
+
+const BOX_CLASS =
+  "absolute w-[100px] h-[70px] bg-white border shadow-sm flex flex-col items-center justify-center gap-1.5 transition-all duration-700 transform";
+
+function BoxContent({ icon, label }: { icon: SimpleIcon; label: string }) {
+  // the Go logo is wide, so it looks smaller than the rest at the same size
+  const iconSize = icon === siGo ? "w-5 h-4" : "w-4 h-4";
+  return (
+    <>
+      <svg
+        viewBox="0 0 24 24"
+        className={iconSize}
+        style={{ color: `#${icon.hex}` }}
+        fill="currentColor"
+      >
+        <path d={icon.path} />
+      </svg>
+      <span
+        className={`text-[13px] text-[#333333] ${indieFlower.className}`}
+        style={{ fontWeight: 600 }}
+      >
+        {label}
+      </span>
+    </>
+  );
+}
+
+function ServiceBox({
+  service,
+  step,
+}: {
+  service: (typeof SERVICES)[number];
+  step: number;
+}) {
+  const visibility =
+    step >= service.visibleFrom
+      ? "opacity-100"
+      : `opacity-0 ${service.hiddenOffset}`;
+  return (
+    <div
+      className={`${BOX_CLASS} ${service.position} border-[#E0E0E0] rounded-2xl ease-out ${visibility}`}
+    >
+      <BoxContent icon={service.icon} label={service.label} />
+    </div>
+  );
+}
+
+// starts as MySQL, then the speaker corrects it to Supabase
+function DatabaseBox({ step }: { step: number }) {
+  const isCorrected = step >= 6;
+  const visibility = step >= 5 ? "opacity-100 scale-100" : "opacity-0 scale-95";
+  const outline = isCorrected
+    ? "border-[#3FCF8E] shadow-[0_0_12px_rgba(63,207,142,0.2)]"
+    : "border-[#E0E0E0]";
+  return (
+    <div
+      className={`${BOX_CLASS} top-[320px] left-[460px] rounded-full ease-in-out ${visibility} ${outline}`}
+    >
+      {isCorrected ? (
+        <BoxContent icon={siSupabase} label="Supabase" />
+      ) : (
+        <BoxContent icon={siMysql} label="MySQL" />
+      )}
+    </div>
+  );
+}
 
 export default function ArchitectureDemo() {
   const [step, setStep] = useState(0);
@@ -264,197 +391,10 @@ export default function ArchitectureDemo() {
             transformOrigin: "center center",
           }}
         >
-          <div
-            className={`absolute top-[180px] left-[40px] w-[100px] h-[70px] bg-white border border-[#E0E0E0] shadow-sm rounded-2xl flex flex-col items-center justify-center gap-1.5 transition-all duration-700 ease-out transform ${step >= 0 ? "opacity-100 scale-100" : "opacity-0 scale-95"}`}
-          >
-            <svg
-              viewBox="0 0 24 24"
-              className="w-4 h-4"
-              style={{ color: `#${siReact.hex}` }}
-              fill="currentColor"
-            >
-              <path d={siReact.path} />
-            </svg>
-            <span
-              className={`text-[13px] text-[#333333] ${indieFlower.className}`}
-              style={{ fontWeight: 600 }}
-            >
-              Frontend
-            </span>
-          </div>
-
-          <div
-            className={`absolute top-[180px] left-[180px] w-[100px] h-[70px] bg-white border border-[#E0E0E0] shadow-sm rounded-2xl flex flex-col items-center justify-center gap-1.5 transition-all duration-700 ease-out transform ${step >= 1 ? "opacity-100 translate-x-0" : "opacity-0 -translate-x-4"}`}
-          >
-            <svg
-              viewBox="0 0 24 24"
-              className="w-4 h-4"
-              style={{ color: `#${siFastify.hex}` }}
-              fill="currentColor"
-            >
-              <path d={siFastify.path} />
-            </svg>
-            <span
-              className={`text-[13px] text-[#333333] ${indieFlower.className}`}
-              style={{ fontWeight: 600 }}
-            >
-              API Gateway
-            </span>
-          </div>
-
-          <div
-            className={`absolute top-[320px] left-[180px] w-[100px] h-[70px] bg-white border border-[#E0E0E0] shadow-sm rounded-2xl flex flex-col items-center justify-center gap-1.5 transition-all duration-700 ease-out transform ${step >= 2 ? "opacity-100 translate-y-0" : "opacity-0 -translate-y-4"}`}
-          >
-            <svg
-              viewBox="0 0 24 24"
-              className="w-4 h-4"
-              style={{ color: `#${siClerk.hex}` }}
-              fill="currentColor"
-            >
-              <path d={siClerk.path} />
-            </svg>
-            <span
-              className={`text-[13px] text-[#333333] ${indieFlower.className}`}
-              style={{ fontWeight: 600 }}
-            >
-              Clerk
-            </span>
-          </div>
-
-          <div
-            className={`absolute top-[180px] left-[320px] w-[100px] h-[70px] bg-white border border-[#E0E0E0] shadow-sm rounded-2xl flex flex-col items-center justify-center gap-1.5 transition-all duration-700 ease-out transform ${step >= 3 ? "opacity-100 translate-x-0" : "opacity-0 -translate-x-4"}`}
-          >
-            <svg
-              viewBox="0 0 24 24"
-              className="w-5 h-4"
-              style={{ color: `#${siGo.hex}` }}
-              fill="currentColor"
-            >
-              <path d={siGo.path} />
-            </svg>
-            <span
-              className={`text-[13px] text-[#333333] ${indieFlower.className}`}
-              style={{ fontWeight: 600 }}
-            >
-              Core Service
-            </span>
-          </div>
-
-          <div
-            className={`absolute top-[180px] left-[460px] w-[100px] h-[70px] bg-white border border-[#E0E0E0] shadow-sm rounded-2xl flex flex-col items-center justify-center gap-1.5 transition-all duration-700 ease-out transform ${step >= 4 ? "opacity-100 translate-x-0" : "opacity-0 -translate-x-4"}`}
-          >
-            <svg
-              viewBox="0 0 24 24"
-              className="w-4 h-4"
-              style={{ color: `#${siApachekafka.hex}` }}
-              fill="currentColor"
-            >
-              <path d={siApachekafka.path} />
-            </svg>
-            <span
-              className={`text-[13px] text-[#333333] ${indieFlower.className}`}
-              style={{ fontWeight: 600 }}
-            >
-              Kafka Topic
-            </span>
-          </div>
-
-          <div
-            className={`absolute top-[320px] left-[460px] w-[100px] h-[70px] bg-white border shadow-sm rounded-full flex flex-col items-center justify-center gap-1.5 transition-all duration-700 ease-in-out transform ${step >= 5 ? "opacity-100 scale-100" : "opacity-0 scale-95"} ${step >= 6 ? "border-[#3FCF8E] shadow-[0_0_12px_rgba(63,207,142,0.2)]" : "border-[#E0E0E0]"}`}
-          >
-            {step < 6 ? (
-              <>
-                <svg
-                  viewBox="0 0 24 24"
-                  className="w-4 h-4"
-                  style={{ color: `#${siMysql.hex}` }}
-                  fill="currentColor"
-                >
-                  <path d={siMysql.path} />
-                </svg>
-                <span
-                  className={`text-[13px] text-[#333333] ${indieFlower.className}`}
-                  style={{ fontWeight: 600 }}
-                >
-                  MySQL
-                </span>
-              </>
-            ) : (
-              <>
-                <svg
-                  viewBox="0 0 24 24"
-                  className="w-4 h-4"
-                  style={{ color: `#${siSupabase.hex}` }}
-                  fill="currentColor"
-                >
-                  <path d={siSupabase.path} />
-                </svg>
-                <span
-                  className={`text-[13px] text-[#333333] ${indieFlower.className}`}
-                  style={{ fontWeight: 600 }}
-                >
-                  Supabase
-                </span>
-              </>
-            )}
-          </div>
-
-          <div
-            className={`absolute top-[40px] left-[320px] w-[100px] h-[70px] bg-white border border-[#E0E0E0] shadow-sm rounded-2xl flex flex-col items-center justify-center gap-1.5 transition-all duration-700 ease-out transform ${step >= 7 ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}
-          >
-            <svg
-              viewBox="0 0 24 24"
-              className="w-4 h-4"
-              style={{ color: `#${siRedis.hex}` }}
-              fill="currentColor"
-            >
-              <path d={siRedis.path} />
-            </svg>
-            <span
-              className={`text-[13px] text-[#333333] ${indieFlower.className}`}
-              style={{ fontWeight: 600 }}
-            >
-              Redis Cache
-            </span>
-          </div>
-
-          <div
-            className={`absolute top-[40px] left-[180px] w-[100px] h-[70px] bg-white border border-[#E0E0E0] shadow-sm rounded-2xl flex flex-col items-center justify-center gap-1.5 transition-all duration-700 ease-out transform ${step >= 8 ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}
-          >
-            <svg
-              viewBox="0 0 24 24"
-              className="w-4 h-4"
-              style={{ color: `#${siDatadog.hex}` }}
-              fill="currentColor"
-            >
-              <path d={siDatadog.path} />
-            </svg>
-            <span
-              className={`text-[13px] text-[#333333] ${indieFlower.className}`}
-              style={{ fontWeight: 600 }}
-            >
-              Datadog Agent
-            </span>
-          </div>
-
-          <div
-            className={`absolute top-[320px] left-[320px] w-[100px] h-[70px] bg-white border border-[#E0E0E0] shadow-sm rounded-2xl flex flex-col items-center justify-center gap-1.5 transition-all duration-700 ease-out transform ${step >= 9 ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}
-          >
-            <svg
-              viewBox="0 0 24 24"
-              className="w-4 h-4"
-              style={{ color: `#${siCloudflare.hex}` }}
-              fill="currentColor"
-            >
-              <path d={siCloudflare.path} />
-            </svg>
-            <span
-              className={`text-[13px] text-[#333333] ${indieFlower.className}`}
-              style={{ fontWeight: 600 }}
-            >
-              Cloudflare
-            </span>
-          </div>
+          {SERVICES.map((service) => (
+            <ServiceBox key={service.label} service={service} step={step} />
+          ))}
+          <DatabaseBox step={step} />
         </div>
       </div>
     </main>

@@ -121,8 +121,11 @@ export function useDeepgram(
 
       // fetch after the permission prompt; the token expires in 30s
       const res = await fetch("/api/deepgram-token", { method: "POST" });
-      const { token, error } = await res.json();
-      if (error) throw new Error(error);
+      if (!res.ok) {
+        const reply = await res.text();
+        throw new Error(`token request failed (${res.status}): ${reply}`);
+      }
+      const { token } = await res.json();
       if (session !== activeSessionRef.current) return;
 
       setIsListening(true); // UI: mic live before WS open

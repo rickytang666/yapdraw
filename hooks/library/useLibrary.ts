@@ -23,7 +23,10 @@ function loadPrefs(): Partial<LibraryState> {
 }
 
 function savePrefs(prefs: Partial<LibraryState>) {
-  localStorage.setItem(STORAGE_KEY_PREFS, JSON.stringify(prefs));
+  localStorage.setItem(
+    STORAGE_KEY_PREFS,
+    JSON.stringify({ ...loadPrefs(), ...prefs }),
+  );
 }
 
 export function useLibrary() {
@@ -136,15 +139,12 @@ export function useLibrary() {
   // ── Navigation ────────────────────────────────────────────────────────────
 
   const setSection = useCallback((section: SidebarSection) => {
-    setState((s) => {
-      const next = {
-        ...s,
-        activeSection: section,
-        selectedIds: new Set<string>(),
-      };
-      savePrefs({ activeSection: section });
-      return next;
-    });
+    setState((s) => ({
+      ...s,
+      activeSection: section,
+      selectedIds: new Set(),
+    }));
+    savePrefs({ activeSection: section });
   }, []);
 
   const setViewMode = useCallback((mode: ViewMode) => {
@@ -248,9 +248,7 @@ export function useLibrary() {
       .toArray();
     const ids = trashed.map((d) => d.id);
     await db.transaction("rw", [db.diagrams, db.versions], async () => {
-      for (const id of ids) {
-        await db.versions.where("diagramId").equals(id).delete();
-      }
+      await db.versions.where("diagramId").anyOf(ids).delete();
       await db.diagrams.bulkDelete(ids);
     });
   }, []);
@@ -291,23 +289,6 @@ export function useLibrary() {
     [clearSelection],
   );
 
-  const bulkTag = useCallback(
-    async (ids: string[], tag: string, action: "add" | "remove") => {
-      const diagrams = await db.diagrams.where("id").anyOf(ids).toArray();
-      await db.transaction("rw", db.diagrams, async () => {
-        for (const d of diagrams) {
-          const tags =
-            action === "add"
-              ? [...new Set([...d.tags, tag])]
-              : d.tags.filter((t) => t !== tag);
-          await db.diagrams.update(d.id, { tags });
-        }
-      });
-      clearSelection();
-    },
-    [clearSelection],
-  );
-
   // ── Trash auto-purge ───────────────────────────────────────────────────────
 
   const purgeExpiredTrash = useCallback(async () => {
@@ -318,11 +299,10 @@ export function useLibrary() {
 
     if (expired.length === 0) return;
 
+    const ids = expired.map((d) => d.id);
     await db.transaction("rw", [db.diagrams, db.versions], async () => {
-      for (const d of expired) {
-        await db.versions.where("diagramId").equals(d.id).delete();
-      }
-      await db.diagrams.bulkDelete(expired.map((d) => d.id));
+      await db.versions.where("diagramId").anyOf(ids).delete();
+      await db.diagrams.bulkDelete(ids);
     });
   }, []);
 
@@ -353,7 +333,6 @@ export function useLibrary() {
     bulkMove,
     bulkTrash,
     bulkStar,
-    bulkTag,
     purgeExpiredTrash,
   };
 }

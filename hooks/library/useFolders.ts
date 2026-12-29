@@ -75,19 +75,8 @@ function getAllDescendantIds(folders: Folder[], id: string): string[] {
   return [...childIds, ...deeper];
 }
 
-function wouldCreateCycle(
-  folders: Folder[],
-  id: string,
-  newParentId: string,
-): boolean {
-  let current: string | null = newParentId;
-  while (current !== null) {
-    if (current === id) return true;
-    const parent = folders.find((f) => f.id === current);
-    current = parent?.parentId ?? null;
-  }
-  return false;
-}
+// stable reference, so the folder tree isn't rebuilt on every render while loading
+const NO_FOLDERS: Folder[] = [];
 
 export function useFolders() {
   const rawFolders = useLiveQuery(
@@ -99,7 +88,7 @@ export function useFolders() {
     [],
   );
 
-  const folders: Folder[] = rawFolders || [];
+  const folders: Folder[] = rawFolders ?? NO_FOLDERS;
 
   const diagramCounts = useMemo(
     () =>
@@ -177,55 +166,6 @@ export function useFolders() {
     });
   }, []);
 
-  const moveFolder = useCallback(
-    async (id: string, newParentId: string | null): Promise<void> => {
-      const currentFolders = await db.folders.toArray();
-
-      if (
-        newParentId !== null &&
-        wouldCreateCycle(currentFolders, id, newParentId)
-      ) {
-        throw new Error("Cannot move a folder into one of its own descendants");
-      }
-
-      if (newParentId !== null) {
-        const parentDepth = getDepth(currentFolders, newParentId);
-        if (parentDepth >= 2) {
-          throw new Error("Maximum folder depth of 3 would be exceeded");
-        }
-      }
-
-      const siblings = currentFolders.filter(
-        (f) => f.parentId === newParentId && f.id !== id,
-      );
-      const maxOrder = siblings.reduce(
-        (max, f) => Math.max(max, f.sortOrder),
-        -1,
-      );
-
-      await db.folders.update(id, {
-        parentId: newParentId,
-        sortOrder: maxOrder + 1,
-        updatedAt: Date.now(),
-      });
-    },
-    [],
-  );
-
-  const reorderFolders = useCallback(
-    async (orderedIds: string[]): Promise<void> => {
-      await db.transaction("rw", db.folders, async () => {
-        for (let i = 0; i < orderedIds.length; i++) {
-          await db.folders.update(orderedIds[i], {
-            sortOrder: i,
-            updatedAt: Date.now(),
-          });
-        }
-      });
-    },
-    [],
-  );
-
   const setFolderColor = useCallback(
     async (id: string, color: FolderColor | null): Promise<void> => {
       await db.folders.update(id, { color, updatedAt: Date.now() });
@@ -239,8 +179,6 @@ export function useFolders() {
     createFolder,
     renameFolder,
     deleteFolder,
-    moveFolder,
-    reorderFolders,
     setFolderColor,
   };
 }
