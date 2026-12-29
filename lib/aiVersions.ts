@@ -1,15 +1,8 @@
-import { useState, useCallback } from "react";
 import { db } from "@/lib/db";
 import { nanoid } from "nanoid";
 import { encodeAIMeta } from "@/lib/versionMeta";
 import type { ExcalidrawElement } from "@/types/diagram";
-
-export interface AIChangeEntry {
-  versionId: string; // DiagramVersion row, pre-change snapshot
-  prompt: string;
-  summary: string;
-  savedAt: number;
-}
+import type { Diagram, DiagramVersion } from "@/types/library";
 
 type AnyElement = { id: string; type?: string; label?: { text?: string } };
 
@@ -60,64 +53,36 @@ function diffSummary(before: AnyElement[], after: AnyElement[]): string {
   return parts.join(" · ");
 }
 
-export function useAIChangeHistory(diagramId: string) {
-  const [entries, setEntries] = useState<AIChangeEntry[]>([]);
+export type UnsavedVersion = Omit<DiagramVersion, "label">;
 
-  const snapshotBeforeChange = useCallback(
-    async (
-      currentElements: ExcalidrawElement[],
-      prompt: string,
-      currentTranscript: string,
-      currentVersion: number,
-    ): Promise<string> => {
-      const versionId = nanoid();
-      await db.versions.add({
-        id: versionId,
-        diagramId,
-        version: currentVersion,
-        elements: currentElements,
-        transcript: currentTranscript,
-        savedAt: Date.now(),
-        label: encodeAIMeta({ prompt, summary: "…", source: "ai" }),
-      });
-      return versionId;
-    },
-    [diagramId],
-  );
-
-  const recordChange = useCallback(
-    async (
-      versionId: string,
-      prompt: string,
-      beforeElements: ExcalidrawElement[],
-      afterElements: ExcalidrawElement[],
-    ): Promise<void> => {
-      const summary = diffSummary(
-        beforeElements as AnyElement[],
-        afterElements as AnyElement[],
-      );
-      await db.versions.update(versionId, {
-        label: encodeAIMeta({ prompt, summary, source: "ai" }),
-      });
-      setEntries((prev) => [
-        { versionId, prompt, summary, savedAt: Date.now() },
-        ...prev,
-      ]);
-    },
-    [],
-  );
-
-  const removeEntry = useCallback((versionId: string) => {
-    setEntries((prev) => prev.filter((e) => e.versionId !== versionId));
-  }, []);
-
-  const clearEntries = useCallback(() => setEntries([]), []);
-
+export function captureVersion(
+  diagram: Diagram,
+  elements: ExcalidrawElement[],
+): UnsavedVersion {
   return {
-    entries,
-    snapshotBeforeChange,
-    recordChange,
-    removeEntry,
-    clearEntries,
+    id: nanoid(),
+    diagramId: diagram.id,
+    version: diagram.version,
+    // Excalidraw edits elements in place, so a later edit would change this version too
+    elements: structuredClone(elements),
+    transcript: diagram.transcript,
+    savedAt: Date.now(),
   };
+}
+
+export async function saveVersionBeforeChange(
+  version: UnsavedVersion,
+  prompt: string,
+  beforeElements: ExcalidrawElement[],
+  afterElements: ExcalidrawElement[],
+): Promise<void> {
+  const summary = diffSummary(
+    beforeElements as AnyElement[],
+    afterElements as AnyElement[],
+  );
+  // put, not add: a mic session saves the same version again after each change
+  await db.versions.put({
+    ...version,
+    label: encodeAIMeta({ prompt, summary, source: "ai" }),
+  });
 }
