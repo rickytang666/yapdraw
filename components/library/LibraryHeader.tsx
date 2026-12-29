@@ -70,6 +70,7 @@ export default function LibraryHeader({
             ref={searchRef}
             className="bg-transparent text-sm text-foreground placeholder-placeholder outline-none flex-1"
             placeholder="Search diagrams…"
+            aria-label="Search diagrams"
             value={searchQuery}
             onChange={(e) => onSearch(e.target.value)}
           />

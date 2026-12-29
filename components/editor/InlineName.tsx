@@ -36,6 +36,7 @@ export default function InlineName({ value, onCommit }: Props) {
       <input
         ref={inputRef}
         className="bg-background text-foreground text-sm font-medium px-2 py-0.5 rounded border border-border focus:outline-none focus:border-primary w-48"
+        aria-label="Diagram name"
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}

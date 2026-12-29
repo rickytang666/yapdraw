@@ -225,6 +225,7 @@ const VoicePanel = forwardRef<VoicePanelHandle, VoicePanelProps>(
               ref={inputRef}
               className="flex-1 text-sm bg-surface border border-border rounded-lg px-3 py-2 text-foreground placeholder-placeholder focus:outline-none focus:ring-2 focus:ring-primary"
               placeholder="Or type a description…"
+              aria-label="Diagram description"
               value={mockInput}
               onChange={(e) => setMockInput(e.target.value)}
               onKeyDown={(e) => {
@@ -233,6 +234,7 @@ const VoicePanel = forwardRef<VoicePanelHandle, VoicePanelProps>(
             />
             <button
               onClick={submitMock}
+              aria-label="Send"
               className="px-3 py-2 bg-primary text-white rounded-lg hover:bg-primary-hover flex items-center justify-center"
             >
               <IconSend size={15} />
