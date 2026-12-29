@@ -25,13 +25,14 @@ export function graphToMermaid(graph: GraphResponse): string {
   const dir = graph.direction === "LR" ? "LR" : "TB";
   const lines: string[] = [`flowchart ${dir}`];
 
+  const nodesById = new Map(graph.nodes.map((node) => [node.id, node]));
   const groupedNodeIds = new Set<string>();
   for (const group of graph.groups ?? []) {
     lines.push(
       `  subgraph ${sanitizeId(group.id)}["${escapeLabel(group.label)}"]`,
     );
     for (const nodeId of group.nodes) {
-      const node = graph.nodes.find((n) => n.id === nodeId);
+      const node = nodesById.get(nodeId);
       if (!node) continue;
       groupedNodeIds.add(node.id);
       const [open, close] = nodeShape(node.shape);

@@ -29,6 +29,7 @@ async function fetchUnwrappingErrors(
   url: string | URL | Request,
   init?: RequestInit,
 ): Promise<Response> {
+  // react-doctor-disable-next-line react-doctor/no-fetch-response-used-without-status-check -- the next line checks it
   const res = await fetch(url, init);
   if (res.ok) return res;
   const body = await res.text();

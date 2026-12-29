@@ -22,6 +22,7 @@ function NewDiagramInner() {
         folderId: folderId || null,
       });
       await db.diagrams.add(diagram);
+      // react-doctor-disable-next-line react-doctor/nextjs-no-client-side-redirect -- diagrams live in IndexedDB, which the server can't write
       router.replace(`/d/${diagram.id}`);
     }
 

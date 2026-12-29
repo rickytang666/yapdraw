@@ -204,7 +204,7 @@ const VoicePanel = forwardRef<VoicePanelHandle, VoicePanelProps>(
             {messages.map((msg, i) => (
               <p
                 // biome-ignore lint/suspicious/noArrayIndexKey: messages repeat and are only ever appended
-                key={i}
+                key={i} // react-doctor-disable-line react-doctor/no-array-index-as-key
                 className="text-foreground text-sm px-1 leading-relaxed whitespace-pre-wrap"
               >
                 {msg}

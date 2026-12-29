@@ -115,6 +115,7 @@ const VersionTimeline = forwardRef<VersionTimelineHandle, Props>(
       }
       window.addEventListener("keydown", onKey);
       return () => window.removeEventListener("keydown", onKey);
+      // react-doctor-disable-next-line react-doctor/prefer-use-effect-event -- React 19.2 never refreshes effect events inside forwardRef
     }, [isViewing, handleCancelView]);
 
     useImperativeHandle(
