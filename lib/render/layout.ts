@@ -20,7 +20,7 @@ import { iconFileId, isValidIcon, type IconRequest } from "./icons";
 const SHAPE_SIZE: Record<NodeShape, { w: number; h: number }> = {
   rectangle: { w: 160, h: 70 },
   diamond: { w: 160, h: 100 },
-  ellipse: { w: 140, h: 60 },
+  ellipse: { w: 180, h: 70 },
 };
 
 // ── Color palette ───────────────────────────────────────────────────────────
