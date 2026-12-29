@@ -1,33 +1,33 @@
-'use client'
+"use client";
 
-import { useState } from 'react'
-import { useDroppable } from '@dnd-kit/core'
+import { useState } from "react";
+import { useDroppable } from "@dnd-kit/core";
 import {
   IconFolder,
   IconFolderOpen,
   IconChevronRight,
   IconChevronDown,
-} from '@tabler/icons-react'
-import type { FolderNode } from '@/hooks/library/useFolders'
-import type { FolderColor, SidebarSection } from '@/types/library'
+} from "@tabler/icons-react";
+import type { FolderNode } from "@/hooks/library/useFolders";
+import type { FolderColor, SidebarSection } from "@/types/library";
 
 const COLOR_CLASS: Record<FolderColor, string> = {
-  slate:  'text-slate-400',
-  red:    'text-red-400',
-  orange: 'text-orange-400',
-  amber:  'text-amber-400',
-  green:  'text-green-400',
-  teal:   'text-teal-400',
-  blue:   'text-blue-400',
-  purple: 'text-purple-400',
-}
+  slate: "text-slate-400",
+  red: "text-red-400",
+  orange: "text-orange-400",
+  amber: "text-amber-400",
+  green: "text-green-400",
+  teal: "text-teal-400",
+  blue: "text-blue-400",
+  purple: "text-purple-400",
+};
 
 interface Props {
-  folder: FolderNode
-  activeSection: SidebarSection
-  overFolderId: string | null
-  onSection: (s: SidebarSection) => void
-  onContextMenu: (e: React.MouseEvent, folder: FolderNode) => void
+  folder: FolderNode;
+  activeSection: SidebarSection;
+  overFolderId: string | null;
+  onSection: (s: SidebarSection) => void;
+  onContextMenu: (e: React.MouseEvent, folder: FolderNode) => void;
 }
 
 export default function FolderTreeItem({
@@ -37,19 +37,19 @@ export default function FolderTreeItem({
   onSection,
   onContextMenu,
 }: Props) {
-  const [expanded, setExpanded] = useState(false)
+  const [expanded, setExpanded] = useState(false);
 
   // droppable id must match LibraryView (`folder:` + id)
-  const { setNodeRef } = useDroppable({ id: `folder:${folder.id}` })
+  const { setNodeRef } = useDroppable({ id: `folder:${folder.id}` });
 
-  const isActive = activeSection === `folder:${folder.id}`
-  const isOver = overFolderId === folder.id
-  const hasChildren = folder.children.length > 0
-  const indentPx = folder.depth * 12
+  const isActive = activeSection === `folder:${folder.id}`;
+  const isOver = overFolderId === folder.id;
+  const hasChildren = folder.children.length > 0;
+  const indentPx = folder.depth * 12;
 
   function handleChevronClick(e: React.MouseEvent) {
-    e.stopPropagation()
-    setExpanded(v => !v)
+    e.stopPropagation();
+    setExpanded((v) => !v);
   }
 
   return (
@@ -57,15 +57,15 @@ export default function FolderTreeItem({
       <div
         ref={setNodeRef}
         onClick={() => onSection(`folder:${folder.id}`)}
-        onContextMenu={e => onContextMenu(e, folder)}
+        onContextMenu={(e) => onContextMenu(e, folder)}
         className={`group flex items-center gap-2 py-2 text-[13px] cursor-pointer select-none transition-colors ${
           isOver
-            ? 'bg-primary/10 border-l-2 border-primary'
+            ? "bg-primary/10 border-l-2 border-primary"
             : isActive
-            ? 'bg-surface text-foreground font-medium'
-            : 'text-subtle hover:bg-background hover:text-foreground'
+              ? "bg-surface text-foreground font-medium"
+              : "text-subtle hover:bg-background hover:text-foreground"
         }`}
-        style={{ paddingLeft: `${16 + indentPx}px`, paddingRight: '16px' }}
+        style={{ paddingLeft: `${16 + indentPx}px`, paddingRight: "16px" }}
       >
         <span className="shrink-0 w-4 flex items-center justify-center">
           {hasChildren ? (
@@ -73,7 +73,11 @@ export default function FolderTreeItem({
               onClick={handleChevronClick}
               className="text-placeholder hover:text-subtle transition-colors"
             >
-              {expanded ? <IconChevronDown size={12} /> : <IconChevronRight size={12} />}
+              {expanded ? (
+                <IconChevronDown size={12} />
+              ) : (
+                <IconChevronRight size={12} />
+              )}
             </button>
           ) : null}
         </span>
@@ -81,12 +85,12 @@ export default function FolderTreeItem({
         {isActive || isOver ? (
           <IconFolderOpen
             size={16}
-            className={`shrink-0 ${folder.color ? COLOR_CLASS[folder.color] : 'text-foreground'}`}
+            className={`shrink-0 ${folder.color ? COLOR_CLASS[folder.color] : "text-foreground"}`}
           />
         ) : (
           <IconFolder
             size={16}
-            className={`shrink-0 ${folder.color ? COLOR_CLASS[folder.color] : 'text-placeholder'}`}
+            className={`shrink-0 ${folder.color ? COLOR_CLASS[folder.color] : "text-placeholder"}`}
           />
         )}
 
@@ -101,7 +105,7 @@ export default function FolderTreeItem({
 
       {hasChildren && expanded && (
         <div>
-          {folder.children.map(child => (
+          {folder.children.map((child) => (
             <FolderTreeItem
               key={child.id}
               folder={child}
@@ -114,5 +118,5 @@ export default function FolderTreeItem({
         </div>
       )}
     </div>
-  )
+  );
 }

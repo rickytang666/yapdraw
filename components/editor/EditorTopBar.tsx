@@ -1,26 +1,33 @@
-'use client'
+"use client";
 
-import { IconArrowLeft, IconStar, IconStarFilled, IconLock, IconBookmark, IconSettings } from '@tabler/icons-react'
-import type { Diagram } from '@/types/library'
-import type { SaveStatus } from '@/hooks/editor/useAutoSave'
-import type { ExcalidrawCanvasHandle } from '@/components/editor/ExcalidrawCanvas'
-import InlineName from './InlineName'
-import SaveStatusIndicator from './SaveStatusIndicator'
-import EditorMenu, { type EditorMenuHandle } from './EditorMenu'
+import {
+  IconArrowLeft,
+  IconStar,
+  IconStarFilled,
+  IconLock,
+  IconBookmark,
+  IconSettings,
+} from "@tabler/icons-react";
+import type { Diagram } from "@/types/library";
+import type { SaveStatus } from "@/hooks/editor/useAutoSave";
+import type { ExcalidrawCanvasHandle } from "@/components/editor/ExcalidrawCanvas";
+import InlineName from "./InlineName";
+import SaveStatusIndicator from "./SaveStatusIndicator";
+import EditorMenu, { type EditorMenuHandle } from "./EditorMenu";
 
 interface Props {
-  diagram: Diagram
-  saveStatus: SaveStatus
-  onBack: () => void
-  onRename?: (name: string) => void
-  onStar?: (starred: boolean) => void
-  onDuplicate?: () => void
-  onToggleLock?: () => void
-  onSaveVersion?: () => void
-  onOpenSettings?: () => void
-  onOpenShortcuts?: () => void
-  canvasRef?: React.RefObject<ExcalidrawCanvasHandle | null>
-  menuRef?: React.Ref<EditorMenuHandle>
+  diagram: Diagram;
+  saveStatus: SaveStatus;
+  onBack: () => void;
+  onRename?: (name: string) => void;
+  onStar?: (starred: boolean) => void;
+  onDuplicate?: () => void;
+  onToggleLock?: () => void;
+  onSaveVersion?: () => void;
+  onOpenSettings?: () => void;
+  onOpenShortcuts?: () => void;
+  canvasRef?: React.RefObject<ExcalidrawCanvasHandle | null>;
+  menuRef?: React.Ref<EditorMenuHandle>;
 }
 
 export default function EditorTopBar({
@@ -50,17 +57,18 @@ export default function EditorTopBar({
 
       <div className="w-px h-5 bg-border-subtle" />
 
-      <InlineName value={diagram.name} onCommit={name => onRename?.(name)} />
+      <InlineName value={diagram.name} onCommit={(name) => onRename?.(name)} />
 
       <button
         onClick={() => onStar?.(!diagram.starred)}
         className="text-placeholder hover:text-[#F59E0B] transition-colors ml-1"
-        aria-label={diagram.starred ? 'Unstar diagram' : 'Star diagram'}
+        aria-label={diagram.starred ? "Unstar diagram" : "Star diagram"}
       >
-        {diagram.starred
-          ? <IconStarFilled size={16} className="text-[#F59E0B]" />
-          : <IconStar size={16} />
-        }
+        {diagram.starred ? (
+          <IconStarFilled size={16} className="text-[#F59E0B]" />
+        ) : (
+          <IconStar size={16} />
+        )}
       </button>
 
       {diagram.locked && (
@@ -115,5 +123,5 @@ export default function EditorTopBar({
         />
       )}
     </header>
-  )
+  );
 }

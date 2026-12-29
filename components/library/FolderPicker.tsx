@@ -1,33 +1,38 @@
-'use client'
+"use client";
 
-import { useEffect, useRef } from 'react'
-import { IconFolder, IconFolderOpen } from '@tabler/icons-react'
-import type { Folder } from '@/types/library'
+import { useEffect, useRef } from "react";
+import { IconFolder, IconFolderOpen } from "@tabler/icons-react";
+import type { Folder } from "@/types/library";
 
 interface Props {
-  folders: Folder[]
-  currentFolderId: string | null
-  onSelect: (folderId: string | null) => void
-  onClose: () => void
+  folders: Folder[];
+  currentFolderId: string | null;
+  onSelect: (folderId: string | null) => void;
+  onClose: () => void;
 }
 
-export default function FolderPicker({ folders, currentFolderId, onSelect, onClose }: Props) {
-  const ref = useRef<HTMLDivElement>(null)
+export default function FolderPicker({
+  folders,
+  currentFolderId,
+  onSelect,
+  onClose,
+}: Props) {
+  const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') onClose()
+      if (e.key === "Escape") onClose();
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
 
   function handleSelect(folderId: string | null) {
-    onSelect(folderId)
-    onClose()
+    onSelect(folderId);
+    onClose();
   }
 
-  const sorted = [...folders].sort((a, b) => a.sortOrder - b.sortOrder)
+  const sorted = [...folders].sort((a, b) => a.sortOrder - b.sortOrder);
 
   return (
     <>
@@ -40,8 +45,8 @@ export default function FolderPicker({ folders, currentFolderId, onSelect, onClo
           <button
             className={`flex items-center gap-2 w-full px-3 py-2 text-sm transition-colors text-left ${
               currentFolderId === null
-                ? 'bg-surface text-foreground'
-                : 'text-muted hover:bg-surface hover:text-foreground'
+                ? "bg-surface text-foreground"
+                : "text-muted hover:bg-surface hover:text-foreground"
             }`}
             onClick={() => handleSelect(null)}
           >
@@ -49,13 +54,13 @@ export default function FolderPicker({ folders, currentFolderId, onSelect, onClo
             <span>Root (no folder)</span>
           </button>
 
-          {sorted.map(folder => (
+          {sorted.map((folder) => (
             <button
               key={folder.id}
               className={`flex items-center gap-2 w-full px-3 py-2 text-sm transition-colors text-left ${
                 currentFolderId === folder.id
-                  ? 'bg-surface text-foreground'
-                  : 'text-muted hover:bg-surface hover:text-foreground'
+                  ? "bg-surface text-foreground"
+                  : "text-muted hover:bg-surface hover:text-foreground"
               }`}
               onClick={() => handleSelect(folder.id)}
             >
@@ -65,10 +70,12 @@ export default function FolderPicker({ folders, currentFolderId, onSelect, onClo
           ))}
 
           {folders.length === 0 && (
-            <p className="px-3 py-2 text-xs text-subtle">No folders created yet.</p>
+            <p className="px-3 py-2 text-xs text-subtle">
+              No folders created yet.
+            </p>
           )}
         </div>
       </div>
     </>
-  )
+  );
 }

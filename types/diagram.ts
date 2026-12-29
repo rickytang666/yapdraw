@@ -10,14 +10,7 @@ export interface LLMResponse {
 
 export type NodeShape = "rectangle" | "diamond" | "ellipse";
 export type NodeColor =
-  | "blue"
-  | "green"
-  | "purple"
-  | "orange"
-  | "red"
-  | "teal"
-  | "yellow"
-  | "grey";
+  "blue" | "green" | "purple" | "orange" | "red" | "teal" | "yellow" | "grey";
 export type StrokeStyle = "solid" | "dashed" | "dotted";
 export type FontStyle = "normal" | "handwritten" | "code";
 export type EdgeArrowhead = "arrow" | "bar" | "diamond" | "dot" | null;

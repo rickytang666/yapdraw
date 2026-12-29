@@ -8,7 +8,9 @@ import { nanoid } from "nanoid";
 import ExcalidrawCanvas, {
   ExcalidrawCanvasHandle,
 } from "@/components/editor/ExcalidrawCanvas";
-import VoicePanel, { type VoicePanelHandle } from "@/components/editor/VoicePanel";
+import VoicePanel, {
+  type VoicePanelHandle,
+} from "@/components/editor/VoicePanel";
 import EditorTopBar from "@/components/editor/EditorTopBar";
 import { type EditorMenuHandle } from "@/components/editor/EditorMenu";
 import { useAutoSave } from "@/hooks/editor/useAutoSave";
@@ -43,10 +45,24 @@ export default function EditorPage({ params }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, diagram?.id]);
 
-  const { triggerSave, forceSave, saveVersion, saveStatus, pauseSave, resumeSave } = useAutoSave(id, canvasRef);
+  const {
+    triggerSave,
+    forceSave,
+    saveVersion,
+    saveStatus,
+    pauseSave,
+    resumeSave,
+  } = useAutoSave(id, canvasRef);
   const { restoreVersion } = useVersionHistory(id);
-  const { loadingPhase, isLoading, errorMessage, showError, handleMicStart, handleMicStop, handleSilence } =
-    useAIGeneration({ id, diagram, canvasRef, settings });
+  const {
+    loadingPhase,
+    isLoading,
+    errorMessage,
+    showError,
+    handleMicStart,
+    handleMicStop,
+    handleSilence,
+  } = useAIGeneration({ id, diagram, canvasRef, settings });
 
   useEffect(() => {
     if (diagram === null) router.replace("/");
@@ -105,7 +121,9 @@ export default function EditorPage({ params }: Props) {
         diagram={diagram!}
         saveStatus={saveStatus}
         onBack={() => router.push("/library")}
-        onRename={(name) => db.diagrams.update(id, { name, updatedAt: Date.now() })}
+        onRename={(name) =>
+          db.diagrams.update(id, { name, updatedAt: Date.now() })
+        }
         onStar={(starred) => db.diagrams.update(id, { starred })}
         onDuplicate={handleDuplicate}
         onToggleLock={handleToggleLock}
@@ -130,10 +148,16 @@ export default function EditorPage({ params }: Props) {
         </div>
       )}
 
-      {shortcutsOpen && <ShortcutsModal onClose={() => setShortcutsOpen(false)} />}
+      {shortcutsOpen && (
+        <ShortcutsModal onClose={() => setShortcutsOpen(false)} />
+      )}
 
       {settingsOpen && (
-        <SettingsPanel settings={settings} onSave={setSettings} onClose={() => setSettingsOpen(false)} />
+        <SettingsPanel
+          settings={settings}
+          onSave={setSettings}
+          onClose={() => setSettingsOpen(false)}
+        />
       )}
 
       <div className="flex flex-col lg:flex-row flex-1 min-h-0 overflow-hidden">

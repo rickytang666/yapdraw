@@ -86,7 +86,8 @@ export async function pruneVersionsForDiagram(diagramId: string) {
 
   for (const v of allVersions) {
     const age = now - v.savedAt;
-    if (age < msPerDay) continue; // keep everything <24h
+    if (age < msPerDay)
+      continue; // keep everything <24h
     else if (age < 7 * msPerDay) last7d.push(v);
     else if (age < 4 * msPerWeek) last4w.push(v);
     else older.push(v);

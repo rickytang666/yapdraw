@@ -127,7 +127,7 @@ const ExcalidrawCanvas = forwardRef<ExcalidrawCanvasHandle, Props>(
         setExportToBlob(() => mod.exportToBlob);
         setExportToSvg(() => mod.exportToSvg);
       });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only excalidraw import
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only excalidraw import
     }, []);
 
     useImperativeHandle(ref, () => ({

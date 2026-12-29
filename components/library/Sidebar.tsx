@@ -5,7 +5,7 @@ import Link from "next/link";
 import {
   IconLayoutGrid,
   IconStar,
-IconTrash,
+  IconTrash,
   IconFolderPlus,
 } from "@tabler/icons-react";
 import type { SidebarSection } from "@/types/library";
@@ -76,7 +76,9 @@ export default function Sidebar({
                   : "text-subtle hover:bg-background hover:text-foreground"
               }`}
             >
-              <span className={isActive ? "text-foreground" : "text-placeholder"}>
+              <span
+                className={isActive ? "text-foreground" : "text-placeholder"}
+              >
                 {icon}
               </span>
               <span>{label}</span>

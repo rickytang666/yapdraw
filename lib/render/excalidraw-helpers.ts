@@ -19,8 +19,9 @@ const FONT_WAIT_MS = 3000;
 export async function loadLabelFonts(
   elements: ExcalidrawElement[],
 ): Promise<void> {
-  const { FONT_FAMILY, exportToCanvas } =
-    await import("@excalidraw/excalidraw");
+  const { FONT_FAMILY, exportToCanvas } = await import(
+    "@excalidraw/excalidraw"
+  );
 
   const textByFamily = new Map<number, string>();
   for (const el of elements) {
