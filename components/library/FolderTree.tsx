@@ -5,7 +5,7 @@ import {
   SortableContext,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import FolderTreeItem from "./FolderTreeItem";
+import FolderTreeItem, { type MenuPosition } from "./FolderTreeItem";
 import FolderContextMenu from "./FolderContextMenu";
 import type { FolderNode } from "@/hooks/library/useFolders";
 import type { SidebarSection } from "@/types/library";
@@ -22,7 +22,7 @@ interface Props {
 
 interface ContextMenuState {
   folder: FolderNode;
-  position: { x: number; y: number };
+  position: MenuPosition;
 }
 
 export default function FolderTree({
@@ -35,12 +35,6 @@ export default function FolderTree({
   onAddSubfolder,
 }: Props) {
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
-
-  function handleContextMenu(e: React.MouseEvent, folder: FolderNode) {
-    e.preventDefault();
-    e.stopPropagation();
-    setContextMenu({ folder, position: { x: e.clientX, y: e.clientY } });
-  }
 
   function closeContextMenu() {
     setContextMenu(null);
@@ -59,7 +53,9 @@ export default function FolderTree({
               activeSection={activeSection}
               overFolderId={overFolderId}
               onSection={onSection}
-              onContextMenu={handleContextMenu}
+              onOpenMenu={(target, position) =>
+                setContextMenu({ folder: target, position })
+              }
             />
           ))}
         </div>

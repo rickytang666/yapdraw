@@ -49,24 +49,17 @@ export default function DiagramRow({
 
   return (
     <div
-      className={`group flex items-center gap-3 px-4 py-2.5 border-b border-border-subtle cursor-pointer hover:bg-surface transition-colors ${
+      className={`group relative isolate flex items-center gap-3 px-4 py-2.5 border-b border-border-subtle cursor-pointer hover:bg-surface transition-colors ${
         selected ? "bg-surface" : ""
       }`}
-      onClick={onOpen}
     >
-      <div
-        className="shrink-0"
-        onClick={(e) => {
-          e.stopPropagation();
-          onSelect();
-        }}
-      >
+      <div className="relative z-10 shrink-0">
         <input
           type="checkbox"
           checked={selected}
           onChange={onSelect}
+          aria-label={`Select ${diagram.name}`}
           className="w-4 h-4 rounded accent-primary cursor-pointer"
-          onClick={(e) => e.stopPropagation()}
         />
       </div>
 
@@ -85,9 +78,13 @@ export default function DiagramRow({
         )}
       </div>
 
-      <p className="flex-1 text-sm font-medium text-foreground truncate min-w-0">
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex-1 text-sm font-medium text-foreground truncate min-w-0 text-left cursor-pointer after:absolute after:inset-0"
+      >
         {diagram.name}
-      </p>
+      </button>
 
       <span
         className={`shrink-0 px-2 py-0.5 rounded text-xs capitalize ${typeColor}`}
@@ -107,10 +104,7 @@ export default function DiagramRow({
         {hasMounted ? formatDate(diagram.updatedAt) : ""}
       </span>
 
-      <div
-        className="shrink-0 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity"
-        onClick={(e) => e.stopPropagation()}
-      >
+      <div className="relative shrink-0 flex items-center gap-1 opacity-0 group-hover:opacity-100 group-has-focus-visible:opacity-100 transition-opacity">
         <button
           onClick={() => onStar(!diagram.starred)}
           className="p-1 rounded text-placeholder hover:text-yellow-500 transition-colors"

@@ -9,6 +9,7 @@ import {
   IconStarFilled,
   IconTrash,
   IconCopy,
+  IconDots,
 } from "@tabler/icons-react";
 import type { Diagram, Folder } from "@/types/library";
 import DiagramCardContextMenu from "./DiagramCardContextMenu";
@@ -51,11 +52,10 @@ export default function DiagramCard({
   const [renameValue, setRenameValue] = useState(diagram.name);
   const renameInputRef = useRef<HTMLInputElement>(null);
 
-  const { attributes, listeners, setNodeRef, transform, isDragging } =
-    useDraggable({
-      id: diagram.id,
-      data: { type: "diagram", diagramId: diagram.id },
-    });
+  const { listeners, setNodeRef, transform, isDragging } = useDraggable({
+    id: diagram.id,
+    data: { type: "diagram", diagramId: diagram.id },
+  });
 
   const style = {
     transform: CSS.Translate.toString(transform),
@@ -68,8 +68,21 @@ export default function DiagramCard({
     setContextMenu({ x: e.clientX, y: e.clientY });
   }
 
+  function handleMoreOptionsClick(e: React.MouseEvent<HTMLButtonElement>) {
+    const { left, bottom } = e.currentTarget.getBoundingClientRect();
+    setContextMenu({ x: left, y: bottom });
+  }
+
   function handleOpen() {
     router.push(`/d/${diagram.id}`);
+  }
+
+  function handleNameClick(e: React.MouseEvent) {
+    if (e.metaKey || e.ctrlKey || e.shiftKey) {
+      onToggleSelect?.();
+    } else {
+      handleOpen();
+    }
   }
 
   function handleRenameStart() {
@@ -98,7 +111,6 @@ export default function DiagramCard({
       <div
         ref={setNodeRef}
         style={style}
-        {...attributes}
         {...listeners}
         onContextMenu={handleContextMenu}
         className={`group relative bg-white rounded-lg border transition-colors cursor-pointer overflow-hidden flex flex-col ${
@@ -106,15 +118,6 @@ export default function DiagramCard({
             ? "border-primary ring-1 ring-primary"
             : "border-border-subtle hover:border-placeholder"
         } ${isDragging ? "shadow-2xl" : ""}`}
-        onClick={(e) => {
-          if (isRenaming) return;
-          if (e.metaKey || e.ctrlKey || e.shiftKey) {
-            e.preventDefault();
-            onToggleSelect?.();
-          } else {
-            handleOpen();
-          }
-        }}
       >
         <div className="h-36 bg-background flex items-center justify-center overflow-hidden shrink-0">
           {diagram.thumbnail ? (
@@ -133,17 +136,21 @@ export default function DiagramCard({
           {isRenaming ? (
             <input
               ref={renameInputRef}
+              aria-label="Diagram name"
               className="text-sm font-medium text-foreground bg-surface border border-border rounded px-1.5 py-0.5 outline-none w-full"
               value={renameValue}
               onChange={(e) => setRenameValue(e.target.value)}
               onBlur={handleRenameCommit}
               onKeyDown={handleRenameKeyDown}
-              onClick={(e) => e.stopPropagation()}
             />
           ) : (
-            <p className="text-sm font-medium text-foreground truncate">
+            <button
+              type="button"
+              onClick={handleNameClick}
+              className="text-sm font-medium text-foreground truncate text-left cursor-pointer after:absolute after:inset-0"
+            >
               {diagram.name}
-            </p>
+            </button>
           )}
           <p className="text-xs text-subtle">
             {hasMounted ? formatDate(diagram.updatedAt) : ""}
@@ -172,8 +179,7 @@ export default function DiagramCard({
         </div>
 
         <div
-          className="absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity"
-          onClick={(e) => e.stopPropagation()}
+          className="absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 group-has-focus-visible:opacity-100 transition-opacity"
           onPointerDown={(e) => e.stopPropagation()}
         >
           <button
@@ -201,25 +207,30 @@ export default function DiagramCard({
           >
             <IconTrash size={14} />
           </button>
+          <button
+            className="sr-only group-has-focus-visible:not-sr-only group-has-focus-visible:p-1 rounded bg-white/90 shadow-sm text-subtle hover:text-foreground transition-colors"
+            onClick={handleMoreOptionsClick}
+            title="More options"
+          >
+            <IconDots size={14} />
+          </button>
         </div>
 
         {onToggleSelect && (
           <div
             className={`absolute top-2 left-2 transition-opacity ${
-              selected ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+              selected
+                ? "opacity-100"
+                : "opacity-0 group-hover:opacity-100 group-has-focus-visible:opacity-100"
             }`}
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggleSelect();
-            }}
             onPointerDown={(e) => e.stopPropagation()}
           >
             <input
               type="checkbox"
               checked={!!selected}
               onChange={onToggleSelect}
+              aria-label={`Select ${diagram.name}`}
               className="w-4 h-4 rounded accent-primary cursor-pointer"
-              onClick={(e) => e.stopPropagation()}
             />
           </div>
         )}
