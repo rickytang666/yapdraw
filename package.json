@@ -7,7 +7,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "biome lint"
+    "lint": "biome lint",
+    "react-doctor": "pnpm dlx react-doctor@latest --no-telemetry --verbose -y"
   },
   "dependencies": {
     "@deepgram/sdk": "^5.0.0",
