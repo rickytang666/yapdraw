@@ -10,6 +10,7 @@ import {
   IconPackageExport,
 } from "@tabler/icons-react";
 import FolderPicker from "./FolderPicker";
+import { useDismiss } from "@/hooks/useDismiss";
 import { exportBulkAsZip } from "@/lib/io/export";
 import type { Folder, Diagram } from "@/types/library";
 
@@ -38,7 +39,13 @@ export default function BulkActionBar({
 }: Props) {
   const [showFolderPicker, setShowFolderPicker] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
-  const moveButtonRef = useRef<HTMLDivElement>(null);
+  const moveMenuRef = useRef<HTMLDivElement>(null);
+  const moveButtonRef = useRef<HTMLButtonElement>(null);
+
+  useDismiss(moveMenuRef, showFolderPicker, () => {
+    setShowFolderPicker(false);
+    moveButtonRef.current?.focus();
+  });
 
   if (selectedCount === 0) return null;
 
@@ -79,8 +86,10 @@ export default function BulkActionBar({
         <span className="hidden sm:inline">Unstar</span>
       </button>
 
-      <div ref={moveButtonRef} className="relative">
+      <div ref={moveMenuRef} className="relative">
         <button
+          ref={moveButtonRef}
+          aria-expanded={showFolderPicker}
           onClick={() => setShowFolderPicker((v) => !v)}
           className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-sm text-muted hover:bg-surface hover:text-foreground transition-colors"
           title="Move to folder"
@@ -98,7 +107,6 @@ export default function BulkActionBar({
                 onMove(folderId);
                 setShowFolderPicker(false);
               }}
-              onClose={() => setShowFolderPicker(false)}
             />
           </div>
         )}

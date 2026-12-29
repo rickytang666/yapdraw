@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
 import { IconPencil, IconFolderPlus, IconTrash } from "@tabler/icons-react";
+import Modal from "@/components/Modal";
 import type { Folder } from "@/types/library";
 
 interface Props {
@@ -21,24 +21,19 @@ export default function FolderContextMenu({
   onDelete,
   onAddSubfolder,
 }: Props) {
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
   function handleItem(fn: () => void) {
     fn();
     onClose();
   }
 
   return (
-    <>
-      <div className="fixed inset-0 z-40" onClick={onClose} />
+    <Modal
+      label={`Options for ${folder.name}`}
+      onClose={onClose}
+      shouldCloseOnOutsideClick
+    >
       <div
-        className="fixed z-50 bg-zinc-800 border border-zinc-700 rounded-lg shadow-2xl overflow-hidden py-1 min-w-[160px]"
+        className="fixed inset-focus-outline bg-zinc-800 border border-zinc-700 rounded-lg shadow-2xl overflow-hidden py-1 min-w-[160px]"
         style={{ top: position.y, left: position.x }}
       >
         <div className="px-3 py-1.5 text-xs text-zinc-500 font-medium truncate border-b border-zinc-700 mb-1">
@@ -71,6 +66,6 @@ export default function FolderContextMenu({
           Delete
         </button>
       </div>
-    </>
+    </Modal>
   );
 }
