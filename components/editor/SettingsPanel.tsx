@@ -3,18 +3,14 @@
 import { useId, useState } from "react";
 import { IconX } from "@tabler/icons-react";
 import Modal from "@/components/Modal";
-import type { UserProvider, UserSettings } from "@/hooks/useUserSettings";
+import type { UserSettings } from "@/hooks/useUserSettings";
+import { PROVIDER_IDS, PROVIDERS, type UserProvider } from "@/lib/ai/providers";
 
 interface Props {
   settings: UserSettings;
   onSave: (settings: UserSettings) => void;
   onClose: () => void;
 }
-
-const PROVIDERS: { id: UserProvider; label: string; placeholder: string }[] = [
-  { id: "openrouter", label: "OpenRouter", placeholder: "sk-or-..." },
-  { id: "google", label: "Google AI Studio", placeholder: "AIza..." },
-];
 
 export default function SettingsPanel({ settings, onSave, onClose }: Props) {
   const [provider, setProvider] = useState<UserProvider>(settings.provider);
@@ -26,8 +22,6 @@ export default function SettingsPanel({ settings, onSave, onClose }: Props) {
     onSave({ provider, apiKey: apiKey.trim() });
     onClose();
   }
-
-  const placeholder = PROVIDERS.find((p) => p.id === provider)?.placeholder;
 
   return (
     <Modal label="Settings" onClose={onClose} className="bg-black/30">
@@ -57,9 +51,9 @@ export default function SettingsPanel({ settings, onSave, onClose }: Props) {
               onChange={(e) => setProvider(e.target.value as UserProvider)}
               className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
             >
-              {PROVIDERS.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
+              {PROVIDER_IDS.map((id) => (
+                <option key={id} value={id}>
+                  {PROVIDERS[id].label}
                 </option>
               ))}
             </select>
@@ -77,7 +71,7 @@ export default function SettingsPanel({ settings, onSave, onClose }: Props) {
               type="password"
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
-              placeholder={placeholder}
+              placeholder={PROVIDERS[provider].keyHint}
               className="w-full text-sm bg-background border border-border rounded-lg px-3 py-2 text-foreground placeholder-placeholder focus:outline-none focus:ring-2 focus:ring-primary"
             />
             <p className="text-xs text-placeholder">
