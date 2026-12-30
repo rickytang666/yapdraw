@@ -1,5 +1,7 @@
+import { nanoid } from "nanoid";
 import { db } from "@/lib/db";
 import { createDiagram } from "@/lib/diagram";
+import { graphFromElements } from "@/lib/render/graph-from-elements";
 import type { DiagramType } from "@/types/library";
 import type { ExcalidrawElement } from "@/types/diagram";
 
@@ -7,8 +9,11 @@ export async function importExcalidrawFile(file: File): Promise<string> {
   const text = await file.text();
   const parsed = JSON.parse(text);
 
+  // the canvas gives a shape without an ID a new one, which the saved graph wouldn't match
   const elements: ExcalidrawElement[] = Array.isArray(parsed.elements)
-    ? parsed.elements
+    ? parsed.elements.map((el: ExcalidrawElement) =>
+        el.id ? el : { ...el, id: nanoid() },
+      )
     : [];
   const files =
     parsed.files && typeof parsed.files === "object" ? parsed.files : {};
@@ -18,6 +23,7 @@ export async function importExcalidrawFile(file: File): Promise<string> {
     name,
     elements,
     files,
+    graph: graphFromElements(elements),
     generatedVia: "import",
   });
   await db.diagrams.add(diagram);

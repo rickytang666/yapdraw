@@ -1,7 +1,9 @@
+import {
+  graphFromElements,
+  isHandDrawnBox,
+} from "@/lib/render/graph-from-elements";
 import { readLabels } from "@/lib/render/labels";
 import type { GraphResponse, ExcalidrawElement } from "@/types/diagram";
-
-const SHAPE_TYPES = new Set(["rectangle", "diamond", "ellipse"]);
 
 export interface DebriefResult {
   text: string;
@@ -85,10 +87,7 @@ export function buildDebrief(
 
   const manualAdds: string[] = [];
   for (const el of elements) {
-    if (el.isDeleted) continue;
-    if (el.customData?.yapdraw) continue;
-    if (!SHAPE_TYPES.has(el.type)) continue;
-    if (el.containerId) continue;
+    if (el.isDeleted || !isHandDrawnBox(el)) continue;
     const label = labels.get(el.id)?.trim();
     manualAdds.push(
       label ? `a ${el.type} labeled "${label}"` : `an unlabeled ${el.type}`,
@@ -104,5 +103,46 @@ export function buildDebrief(
     text: `Since last generation, the user manually:\n${lines.map((l) => `- ${l}`).join("\n")}`,
     deletedNodeIds: deletedNodes.map((n) => n.id),
     deletedEdgeKeys: deletedEdges.map((e) => ({ from: e.from, to: e.to })),
+  };
+}
+
+export function readDiagramForPrompt(
+  elements: ExcalidrawElement[],
+  savedGraph: GraphResponse | null,
+): {
+  currentGraph: GraphResponse | null;
+  manualEditDebrief: DebriefResult | null;
+} {
+  if (elements.length === 0)
+    return { currentGraph: null, manualEditDebrief: null };
+
+  const canvasGraph = graphFromElements(elements);
+  if (!savedGraph)
+    return { currentGraph: canvasGraph, manualEditDebrief: null };
+
+  const currentGraph = withCanvasLabels(savedGraph, elements);
+  const manualEditDebrief = buildDebrief(elements, currentGraph);
+
+  const savedIds = new Set(
+    [...savedGraph.nodes, ...(savedGraph.groups ?? [])].map(({ id }) => id),
+  );
+  const hasUntaggedBox = elements.some((el) => {
+    const tag = el.customData?.yapdraw;
+    const isOwnTag = tag?.type === "node" && tag.id === el.id;
+    return !el.isDeleted && savedIds.has(el.id) && !isOwnTag;
+  });
+  const isDeletedArrowDrawn = manualEditDebrief?.deletedEdgeKeys.some(
+    ({ from, to }) =>
+      canvasGraph?.edges.some((edge) => edge.from === from && edge.to === to),
+  );
+  // the notes go by tags, so they call an import's untagged and copied shapes deleted
+  const areNotesWrong = hasUntaggedBox || isDeletedArrowDrawn;
+  if (!canvasGraph || !areNotesWrong)
+    return { currentGraph, manualEditDebrief };
+  // the direction read from the canvas is only a guess
+  const { direction } = savedGraph;
+  return {
+    currentGraph: { ...canvasGraph, direction },
+    manualEditDebrief: null,
   };
 }

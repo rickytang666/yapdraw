@@ -7,8 +7,12 @@ export type ExcalidrawElement = Record<string, unknown> & {
   width?: number;
   height?: number;
   label?: Record<string, unknown> & { text?: string };
+  startBinding?: ArrowBinding | null;
+  endBinding?: ArrowBinding | null;
   customData?: Record<string, unknown> & { yapdraw?: YapdrawTag };
 };
+
+type ArrowBinding = Record<string, unknown> & { elementId: string };
 
 type YapdrawTag =
   | { type: "node"; id: string }

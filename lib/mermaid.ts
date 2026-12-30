@@ -5,9 +5,9 @@ function sanitizeId(id: string): string {
   return id.replace(/[^a-zA-Z0-9_]/g, "_");
 }
 
-// `"` in labels breaks mermaid parsing
+// `"` in labels and empty labels break mermaid parsing
 function escapeLabel(label: string): string {
-  return label.replace(/"/g, "'");
+  return label.replace(/"/g, "'") || " ";
 }
 
 function nodeShape(shape: string | undefined): [string, string] {
