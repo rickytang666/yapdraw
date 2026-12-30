@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import OpenAI from "openai";
 import type { ExcalidrawElement, GraphResponse } from "@/types/diagram";
 import type { DiagramType, UserProvider } from "@/types/library";
@@ -36,12 +37,25 @@ async function fetchUnwrappingErrors(
   return new Response(body.trim().replace(/^\[([\s\S]*)\]$/, "$1"), res);
 }
 
+// both models and one retry must fit in the browser's 30s request timeout
+const FREE_BUDGET_MS = 28_000;
+const FREE_MODEL_TIMEOUT_MS = 14_000;
+const MAX_RETRY_WAIT_MS = 12_000;
+// Groq's estimate of a prompt's size varies, so its exact wait can fall a second short
+const RETRY_CUSHION_MS = 2_000;
+
+export class FreeLimitError extends Error {
+  constructor(readonly retryAfterSeconds: number | null) {
+    super("free AI limit reached");
+    this.name = "FreeLimitError";
+  }
+}
+
 // free tier; key from server env only
 const groqClient = new OpenAI({
   baseURL: "https://api.groq.com/openai/v1",
   apiKey: process.env.GROQ_API_KEY || "EMPTY",
-  // fail fast: both models must fit in the browser's 30s request timeout
-  timeout: 14_000,
+  timeout: FREE_MODEL_TIMEOUT_MS,
   maxRetries: 0,
 });
 const GROQ_MODEL = {
@@ -55,12 +69,70 @@ const GROQ_FALLBACK_MODEL = {
   reasoning_effort: "low",
 } as const;
 
+type GroqModel = typeof GROQ_MODEL | typeof GROQ_FALLBACK_MODEL;
+
+const MAX_TOKENS = 3000;
+
+function requestGroq(
+  model: GroqModel,
+  messages: OpenAI.Chat.ChatCompletionMessageParam[],
+  signal?: AbortSignal,
+): Promise<OpenAI.Chat.ChatCompletion> {
+  return groqClient.chat.completions.create(
+    { messages, max_tokens: MAX_TOKENS, ...model },
+    { signal },
+  );
+}
+
+function readRetryAfter(err: unknown): number | null {
+  if (!(err instanceof OpenAI.RateLimitError)) return null;
+  // Groq sends no header when it counts the prompt as over the whole limit
+  const seconds = Number.parseFloat(err.headers.get("retry-after") ?? "");
+  return Number.isNaN(seconds) ? null : seconds;
+}
+
+async function requestFreeCompletion(
+  messages: OpenAI.Chat.ChatCompletionMessageParam[],
+  signal?: AbortSignal,
+): Promise<OpenAI.Chat.ChatCompletion> {
+  const deadline = Date.now() + FREE_BUDGET_MS;
+  const refusals: Array<{ model: GroqModel; waitSeconds: number }> = [];
+
+  for (const model of [GROQ_MODEL, GROQ_FALLBACK_MODEL]) {
+    try {
+      return await requestGroq(model, messages, signal);
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      const isLastModel = model === GROQ_FALLBACK_MODEL;
+      if (isLastModel && !(err instanceof OpenAI.RateLimitError)) throw err;
+      console.warn(`${model.model} failed:`, err);
+      const waitSeconds = readRetryAfter(err);
+      if (waitSeconds !== null) refusals.push({ model, waitSeconds });
+    }
+  }
+
+  const [soonest] = refusals.sort((a, b) => a.waitSeconds - b.waitSeconds);
+  if (!soonest) throw new FreeLimitError(null);
+  const waitMs = soonest.waitSeconds * 1000 + RETRY_CUSHION_MS;
+  const hasTimeToRetry =
+    waitMs <= MAX_RETRY_WAIT_MS &&
+    Date.now() + waitMs + FREE_MODEL_TIMEOUT_MS <= deadline;
+  if (!hasTimeToRetry) throw new FreeLimitError(soonest.waitSeconds);
+
+  await sleep(waitMs, undefined, { signal });
+  try {
+    return await requestGroq(soonest.model, messages, signal);
+  } catch (err) {
+    if (!(err instanceof OpenAI.RateLimitError)) throw err;
+    throw new FreeLimitError(readRetryAfter(err));
+  }
+}
+
 async function requestCompletion(
   messages: OpenAI.Chat.ChatCompletionMessageParam[],
   config?: ProviderConfig | null,
+  signal?: AbortSignal,
 ): Promise<OpenAI.Chat.ChatCompletion> {
-  const params = { messages, max_tokens: 3000 };
-
   if (config?.apiKey) {
     const { baseURL, model } = USER_PROVIDERS[config.provider];
     const client = new OpenAI({
@@ -69,21 +141,13 @@ async function requestCompletion(
       fetch: fetchUnwrappingErrors,
     });
     // no temperature: Gemini 3.5 deprecates it and later models may reject it
-    return client.chat.completions.create({ ...params, model });
+    return client.chat.completions.create(
+      { messages, max_tokens: MAX_TOKENS, model },
+      { signal },
+    );
   }
 
-  try {
-    return await groqClient.chat.completions.create({
-      ...params,
-      ...GROQ_MODEL,
-    });
-  } catch (err) {
-    console.warn(`${GROQ_MODEL.model} failed, using fallback model:`, err);
-    return groqClient.chat.completions.create({
-      ...params,
-      ...GROQ_FALLBACK_MODEL,
-    });
-  }
+  return requestFreeCompletion(messages, signal);
 }
 
 function extractJSON(content: string): string {
@@ -114,6 +178,7 @@ export async function generateDiagram(
     deletedEdgeKeys: Array<{ from: string; to: string }>;
   } | null,
   providerConfig?: ProviderConfig | null,
+  signal?: AbortSignal,
 ): Promise<{
   elements: ExcalidrawElement[];
   graph: GraphResponse;
@@ -129,6 +194,7 @@ export async function generateDiagram(
       { role: "user", content: userMessage },
     ],
     providerConfig,
+    signal,
   );
   const content = response.choices[0]?.message?.content ?? "";
   if (!content) throw new Error("LLM returned empty content");

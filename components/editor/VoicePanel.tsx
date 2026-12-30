@@ -34,6 +34,7 @@ interface VoicePanelProps {
   pauseSave: () => void;
   resumeSave: () => Promise<void>;
   onError?: (msg: string) => void;
+  onAddKey?: () => void;
 }
 
 const VoicePanel = forwardRef<VoicePanelHandle, VoicePanelProps>(
@@ -51,6 +52,7 @@ const VoicePanel = forwardRef<VoicePanelHandle, VoicePanelProps>(
       pauseSave,
       resumeSave,
       onError,
+      onAddKey,
     },
     ref,
   ) {
@@ -240,6 +242,14 @@ const VoicePanel = forwardRef<VoicePanelHandle, VoicePanelProps>(
               <IconSend size={15} />
             </button>
           </div>
+        )}
+        {onAddKey && (
+          <p className="px-4 pb-2 text-xs text-subtle text-center">
+            Free AI is shared and limited.{" "}
+            <button onClick={onAddKey} className="text-primary hover:underline">
+              Add your own key
+            </button>
+          </p>
         )}
       </div>
     );
