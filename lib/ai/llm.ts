@@ -246,6 +246,9 @@ export async function generateDiagram(
     signal,
   );
   if (isCutOff(response)) throw new CutOffReplyError();
+  if (response.finishReason === "content-filter") {
+    throw new Error("AI refused the prompt");
+  }
   const content = response.text;
   if (!content) throw new Error("LLM returned empty content");
 

@@ -357,6 +357,25 @@ describe("a reply that isn't a full diagram", () => {
     });
   });
 
+  test("reports a refusal instead of returning the old diagram", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    fetchMock.mockResolvedValueOnce(
+      Response.json({
+        type: "message",
+        id: "1",
+        model: "test",
+        content: [{ type: "text", text: '{"nodes":[{"id":"sh' }],
+        stop_reason: "refusal",
+        usage: { input_tokens: 1, output_tokens: 1 },
+      }),
+    );
+    const res = await postPrompt({
+      currentGraph,
+      providerConfig: { provider: "anthropic", apiKey: "own-key" },
+    });
+    expect(res.status).toBe(500);
+  });
+
   test("small talk shows no error", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     fetchMock.mockImplementation(async () =>
