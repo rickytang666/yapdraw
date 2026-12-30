@@ -100,12 +100,46 @@ describe("graphFromElements", () => {
     expect(rebuilt?.edges).toHaveLength(1);
   });
 
-  test("counts a copied box once", () => {
-    const elements = drawOnCanvas(SHOP);
-    const api = elements.find((el) => el.id === "api");
-    if (!api) throw new Error("no api box");
-    const rebuilt = graphFromElements([...elements, { ...api, id: "copy" }]);
-    expect(rebuilt?.nodes).toHaveLength(3);
+  describe("with a copied part", () => {
+    const originals = drawOnCanvas(SHOP);
+    const copies = originals.map((el) => ({
+      ...el,
+      id: `${el.id}-copy`,
+      containerId: el.containerId && `${el.containerId}-copy`,
+      x: (el.x ?? 0) + 10,
+      y: (el.y ?? 0) + 10,
+    }));
+
+    // dragging with Alt puts the copies first
+    test.each([
+      ["after", [...originals, ...copies]],
+      ["before", [...copies, ...originals]],
+    ])("keeps copies that come %s the originals", (_, elements) => {
+      const rebuilt = graphFromElements(elements);
+      expect(rebuilt?.nodes.map((node) => node.id).toSorted()).toEqual([
+        "api",
+        "api-copy",
+        "paid",
+        "paid-copy",
+        "web",
+        "web-copy",
+      ]);
+      const ends = rebuilt?.edges.map(({ from, to }) => `${from}>${to}`);
+      expect(ends?.toSorted()).toEqual([
+        "api-copy>paid-copy",
+        "api>paid",
+        "web-copy>api-copy",
+        "web>api",
+      ]);
+    });
+
+    test("keeps the tags when only copies are left", () => {
+      expect(graphFromElements(copies)?.nodes.map((node) => node.id)).toEqual([
+        "web",
+        "api",
+        "paid",
+      ]);
+    });
   });
 
   test("reads hand-drawn boxes and the arrow attached to both", () => {

@@ -179,6 +179,23 @@ describe("readDiagramForPrompt", () => {
     expect(manualEditDebrief).toBeNull();
   });
 
+  test("reports no edits for an import with a copied box", () => {
+    const elements = drawOnCanvas(HOTEL);
+    const hotel = elements.find((el) => el.id === "hotel");
+    if (!hotel) throw new Error("no hotel box");
+    const withCopy = [...elements, { ...hotel, id: "copy" }];
+    const { currentGraph, manualEditDebrief } = readDiagramForPrompt(
+      withCopy,
+      graphFromElements(withCopy),
+    );
+    expect(currentGraph?.nodes.map((node) => node.id)).toEqual([
+      "hotel",
+      "lobby",
+      "copy",
+    ]);
+    expect(manualEditDebrief).toBeNull();
+  });
+
   test("leaves out an imported box deleted before the first prompt", () => {
     const elements = remove(HAND_DRAWN, "hall");
     const { currentGraph, manualEditDebrief } = readDiagramForPrompt(

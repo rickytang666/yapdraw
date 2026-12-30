@@ -45,6 +45,29 @@ function isCenterInside(inner: ExcalidrawElement, outer: ExcalidrawElement) {
   return x > left && x < left + width && y > top && y < top + height;
 }
 
+type Point = [x: number, y: number];
+
+// YapDraw's arrows meet a box in the middle of a side
+function distanceToSide([px, py]: Point, box: ExcalidrawElement): number {
+  const { x = 0, y = 0, width = 0, height = 0 } = box;
+  const sideMiddles: Point[] = [
+    [x, y + height / 2],
+    [x + width, y + height / 2],
+    [x + width / 2, y],
+    [x + width / 2, y + height],
+  ];
+  return Math.min(
+    ...sideMiddles.map(([sx, sy]) => Math.hypot(sx - px, sy - py)),
+  );
+}
+
+function endsOf(arrow: ExcalidrawElement): { start: Point; end: Point } {
+  const { x = 0, y = 0 } = arrow;
+  const points = (arrow.points ?? []) as Point[];
+  const [dx, dy] = points.at(-1) ?? [0, 0];
+  return { start: [x, y], end: [x + dx, y + dy] };
+}
+
 function overlaps(startA = 0, sizeA = 0, startB = 0, sizeB = 0): boolean {
   return startA < startB + sizeB && startB < startA + sizeA;
 }
@@ -100,14 +123,27 @@ export function graphFromElements(
     if (isHandDrawnBox(el)) nodeShapes.set(el.id, el);
     if (tag?.type !== "node" && tag?.type !== "group") continue;
     const shapes = tag.type === "node" ? nodeShapes : groupShapes;
-    // a copied shape keeps the ID of the one it was copied from, so the first one wins
-    if (!shapes.has(tag.id)) shapes.set(tag.id, el);
+    const originalId = tag.type === "node" ? tag.id : `group-${tag.id}`;
+    const isTagTaken = byId.has(originalId) || shapes.has(tag.id);
+    // a copy keeps its original's tag, so it goes by its own element ID
+    const isCopy = el.id !== originalId && isTagTaken;
+    shapes.set(isCopy ? el.id : tag.id, el);
   }
   if (nodeShapes.size === 0) return null;
 
   const nodeIds = new Map([...nodeShapes].map(([id, shape]) => [shape.id, id]));
   const attachedNodeId = (binding: ExcalidrawElement["startBinding"]) =>
     binding ? nodeIds.get(binding.elementId) : undefined;
+  // a copied arrow has its original's tag too, so only its position tells which boxes it joins
+  const closestTaggedNodeId = (tagId: string, point: Point) =>
+    [...nodeShapes]
+      .filter(([, { customData }]) => {
+        const tag = customData?.yapdraw;
+        return tag?.type === "node" && tag.id === tagId;
+      })
+      .map(([id, shape]) => ({ id, distance: distanceToSide(point, shape) }))
+      .sort((a, b) => a.distance - b.distance)
+      .at(0)?.id;
 
   const nodes = [...nodeShapes].map(
     ([id, shape]): GraphNode => ({
@@ -125,14 +161,15 @@ export function graphFromElements(
 
   const edges = arrows.flatMap((arrow): GraphEdge[] => {
     const tag = arrow.customData?.yapdraw;
-    const { from, to } =
-      tag?.type === "edge"
-        ? tag
-        : {
-            from: attachedNodeId(arrow.startBinding),
-            to: attachedNodeId(arrow.endBinding),
-          };
-    if (!from || !to || !nodeShapes.has(from) || !nodeShapes.has(to)) return [];
+    const { start, end } = endsOf(arrow);
+    const isTagged = tag?.type === "edge";
+    const from = isTagged
+      ? closestTaggedNodeId(tag.from, start)
+      : attachedNodeId(arrow.startBinding);
+    const to = isTagged
+      ? closestTaggedNodeId(tag.to, end)
+      : attachedNodeId(arrow.endBinding);
+    if (!from || !to) return [];
 
     const label = labels.get(arrow.id) || undefined;
     const strokeStyle = arrow.strokeStyle as StrokeStyle | undefined;
