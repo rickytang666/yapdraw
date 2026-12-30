@@ -234,6 +234,29 @@ describe("readDiagramForPrompt", () => {
     expect(manualEditDebrief).toBeNull();
   });
 
+  test("keeps the deleted arrow note when the opposite arrow is made two-way", () => {
+    const saved: GraphResponse = {
+      ...HOTEL,
+      edges: [
+        { from: "hotel", to: "lobby" },
+        { from: "lobby", to: "hotel" },
+      ],
+    };
+    const isDeleted = (el: ExcalidrawElement) => {
+      const tag = el.customData?.yapdraw;
+      return tag?.type === "edge" && tag.from === "hotel";
+    };
+    const elements = drawOnCanvas(saved)
+      .filter((el) => !isDeleted(el))
+      .map((el) =>
+        el.type === "arrow" ? { ...el, startArrowhead: "arrow" } : el,
+      );
+    const { manualEditDebrief } = readDiagramForPrompt(elements, saved);
+    expect(manualEditDebrief?.deletedEdgeKeys).toEqual([
+      { from: "hotel", to: "lobby" },
+    ]);
+  });
+
   test("leaves out an imported box deleted before the first prompt", () => {
     const elements = remove(HAND_DRAWN, "hall");
     const { currentGraph, manualEditDebrief } = readDiagramForPrompt(

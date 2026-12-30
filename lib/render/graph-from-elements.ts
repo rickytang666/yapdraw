@@ -199,7 +199,8 @@ export function graphFromElements(
     const startArrowhead = arrow.startArrowhead as EdgeArrowhead | undefined;
     const endArrowhead = arrow.endArrowhead as EdgeArrowhead | undefined;
     const forward = { from, to, label, strokeStyle, endArrowhead };
-    if (!startArrowhead) return [forward];
+    // a YapDraw arrow's notes go by its tag, which has no start head
+    if (isTagged || !startArrowhead) return [forward];
     // an edge only has an end head, so a start head becomes an edge the other way
     const backward = {
       from: to,
