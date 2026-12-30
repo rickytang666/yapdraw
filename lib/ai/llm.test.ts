@@ -140,6 +140,7 @@ function generateFree(signal?: AbortSignal) {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 
 beforeEach(() => {
@@ -284,6 +285,19 @@ describe.each(PROVIDER_IDS)("someone's own %s key", (provider) => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });
+
+test.each([
+  ["anthropic", "ANTHROPIC_BASE_URL", "https://api.anthropic.com/"],
+  ["openai", "OPENAI_BASE_URL", "https://api.openai.com/"],
+] as const)(
+  "the server's settings can't redirect someone's %s key",
+  async (provider, variable, home) => {
+    vi.stubEnv(variable, "https://elsewhere.example/v1");
+    fetchMock.mockResolvedValueOnce(drawn(provider));
+    await postPrompt({ providerConfig: { provider, apiKey: "own-key" } });
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(new RegExp(`^${home}`));
+  },
+);
 
 test("Claude and GPT answer without thinking first", async () => {
   for (const provider of ["anthropic", "openai"] as const) {

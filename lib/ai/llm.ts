@@ -30,6 +30,7 @@ interface Prompt {
 
 type Completion = Awaited<ReturnType<typeof generateText>>;
 
+// a base URL in the server env would otherwise redirect people's keys
 function createUserModel({ provider, apiKey }: ProviderConfig): LanguageModel {
   switch (provider) {
     case "openrouter":
@@ -37,9 +38,15 @@ function createUserModel({ provider, apiKey }: ProviderConfig): LanguageModel {
     case "google":
       return createGoogle({ apiKey })(PROVIDERS.google.model);
     case "anthropic":
-      return createAnthropic({ apiKey })(PROVIDERS.anthropic.model);
+      return createAnthropic({
+        apiKey,
+        baseURL: "https://api.anthropic.com/v1",
+      })(PROVIDERS.anthropic.model);
     case "openai":
-      return createOpenAI({ apiKey })(PROVIDERS.openai.model);
+      return createOpenAI({
+        apiKey,
+        baseURL: "https://api.openai.com/v1",
+      })(PROVIDERS.openai.model);
   }
 }
 
