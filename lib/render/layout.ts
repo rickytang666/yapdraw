@@ -146,6 +146,55 @@ function sideMiddle(box: Box, toward: Pt, direction: LayoutDirection): Pt {
     : { x: toward.x > cx ? box.x + box.w : box.x, y: cy };
 }
 
+function isCrossing(start: Pt, end: Pt, box: Box): boolean {
+  // how far along the line each side is, 0 to 1; a level or upright line divides by zero, which still compares correctly
+  const atLeft = (box.x - start.x) / (end.x - start.x);
+  const atRight = (box.x + box.w - start.x) / (end.x - start.x);
+  const atTop = (box.y - start.y) / (end.y - start.y);
+  const atBottom = (box.y + box.h - start.y) / (end.y - start.y);
+  const enter = Math.max(
+    0,
+    Math.min(atLeft, atRight),
+    Math.min(atTop, atBottom),
+  );
+  const exit = Math.min(
+    1,
+    Math.max(atLeft, atRight),
+    Math.max(atTop, atBottom),
+  );
+  return enter < exit;
+}
+
+// moving an arrow's ends slants its first and last stretch, which can cut through a taller shape in the same row
+function routeArrow(
+  waypoints: Pt[],
+  from: Box,
+  to: Box,
+  otherBoxes: Box[],
+  direction: LayoutDirection,
+): Pt[] {
+  const afterStart = waypoints[1];
+  const beforeEnd = waypoints[waypoints.length - 2];
+  const start = sideMiddle(from, afterStart, direction);
+  const end = sideMiddle(to, beforeEnd, direction);
+
+  // the waypoint is between two rows, so turning level with it stays clear of both
+  const cornerIfBlocked = (tip: Pt, waypoint: Pt): Pt[] => {
+    if (!otherBoxes.some((box) => isCrossing(tip, waypoint, box))) return [];
+    return direction === "TB"
+      ? [{ x: tip.x, y: waypoint.y }]
+      : [{ x: waypoint.x, y: tip.y }];
+  };
+
+  return [
+    start,
+    ...cornerIfBlocked(start, afterStart),
+    ...waypoints.slice(1, -1),
+    ...cornerIfBlocked(end, beforeEnd),
+    end,
+  ];
+}
+
 // ── Main layout ─────────────────────────────────────────────────────────────
 
 export function layoutGraph(graph: GraphResponse): {
@@ -377,17 +426,22 @@ export function layoutGraph(graph: GraphResponse): {
     edgeCounts.set(key, count + 1);
 
     const dagreEdge = g.edge({ v: edge.from, w: edge.to });
-    const waypoints: Pt[] = [...(dagreEdge?.points ?? [])];
+    const waypoints: Pt[] = dagreEdge?.points ?? [];
     const from = boxes.get(edge.from);
     const to = boxes.get(edge.to);
-    if (waypoints.length < 2 || !from || !to) continue;
+    // Dagre always puts a waypoint between an arrow's two ends
+    if (waypoints.length < 3 || !from || !to) continue;
 
-    const last = waypoints.length - 1;
-    waypoints[0] = sideMiddle(from, waypoints[1], direction);
-    waypoints[last] = sideMiddle(to, waypoints[last - 1], direction);
-
-    const start = waypoints[0];
-    const rest = waypoints.slice(1);
+    const otherBoxes = [...boxes.values()].filter(
+      (box) => box !== from && box !== to,
+    );
+    const [start, ...rest] = routeArrow(
+      waypoints,
+      from,
+      to,
+      otherBoxes,
+      direction,
+    );
 
     // points[] are offsets from arrow x,y; first point must be [0,0]
     const points = [
@@ -398,7 +452,7 @@ export function layoutGraph(graph: GraphResponse): {
       ]),
     ];
 
-    const end = waypoints[last];
+    const end = rest[rest.length - 1];
     const width = Math.abs(end.x - start.x) || 1;
     const height = Math.abs(end.y - start.y) || 1;
 
