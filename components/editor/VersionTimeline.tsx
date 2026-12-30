@@ -17,7 +17,7 @@ import {
 import { useVersionHistory } from "@/hooks/editor/useVersionHistory";
 import { decodeAIMeta } from "@/lib/versionMeta";
 import type { ExcalidrawCanvasHandle } from "@/components/editor/ExcalidrawCanvas";
-import type { ExcalidrawElement } from "@/types/diagram";
+import type { ExcalidrawElement, GraphResponse } from "@/types/diagram";
 import type { DiagramVersion } from "@/types/library";
 import { relativeTime } from "@/lib/utils";
 
@@ -29,7 +29,7 @@ export interface VersionTimelineHandle {
 interface Props {
   diagramId: string;
   canvasRef: React.RefObject<ExcalidrawCanvasHandle | null>;
-  onRestoreAnimation: () => void;
+  onRestored: (graph: GraphResponse | null) => void;
   pauseSave: () => void;
   resumeSave: () => Promise<void>;
 }
@@ -43,7 +43,7 @@ function versionLabel(v: DiagramVersion): string | null {
 
 const VersionTimeline = forwardRef<VersionTimelineHandle, Props>(
   function VersionTimeline(
-    { diagramId, canvasRef, onRestoreAnimation, pauseSave, resumeSave },
+    { diagramId, canvasRef, onRestored, pauseSave, resumeSave },
     ref,
   ) {
     const { versions, restoreVersion } = useVersionHistory(diagramId);
@@ -101,8 +101,8 @@ const VersionTimeline = forwardRef<VersionTimelineHandle, Props>(
       }
       // the edit saved when the preview opened must land first, or it would undo the restore
       await resumeSave();
-      await restoreVersion(versionId);
-      onRestoreAnimation();
+      const restored = await restoreVersion(versionId);
+      if (restored) onRestored(restored.graph);
       setSelectedId(null);
       setIsViewing(false);
       liveSnapshotRef.current = null;

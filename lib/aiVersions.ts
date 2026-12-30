@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { nanoid } from "nanoid";
 import { encodeAIMeta } from "@/lib/versionMeta";
-import type { ExcalidrawElement } from "@/types/diagram";
+import type { ExcalidrawElement, GraphResponse } from "@/types/diagram";
 import type { Diagram, DiagramVersion } from "@/types/library";
 
 type AnyElement = { id: string; type?: string; label?: { text?: string } };
@@ -58,6 +58,7 @@ export type UnsavedVersion = Omit<DiagramVersion, "label">;
 export function captureVersion(
   diagram: Diagram,
   elements: ExcalidrawElement[],
+  graph: GraphResponse | null,
 ): UnsavedVersion {
   return {
     id: nanoid(),
@@ -65,6 +66,7 @@ export function captureVersion(
     version: diagram.version,
     // Excalidraw edits elements in place, so a later edit would change this version too
     elements: structuredClone(elements),
+    graph,
     transcript: diagram.transcript,
     savedAt: Date.now(),
   };

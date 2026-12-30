@@ -1,5 +1,6 @@
 import * as si from "simple-icons";
 import type { BinaryFileData } from "@/types/diagram";
+import { iconFileId } from "./styles";
 
 // slug → icon map at module load (SSR)
 const slugMap = new Map<string, { svg: string; hex: string }>();
@@ -41,10 +42,6 @@ export function isValidIcon(slug: string): boolean {
 export interface IconRequest {
   slug: string;
   colorHex: string; // `#rrggbb` tint
-}
-
-export function iconFileId(slug: string, colorHex: string): string {
-  return `simpleicon-${slug}-${colorHex.replace("#", "")}`;
 }
 
 export function fetchIcons(requests: IconRequest[]): BinaryFileData[] {

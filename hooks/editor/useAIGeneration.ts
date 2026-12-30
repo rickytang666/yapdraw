@@ -63,6 +63,7 @@ export function useAIGeneration({ id, diagram, canvasRef, settings }: Options) {
     micVersionRef.current = captureVersion(
       diagram,
       canvasRef.current?.getElements() ?? diagram.elements,
+      lastGraph,
     );
   }
 
@@ -92,6 +93,7 @@ export function useAIGeneration({ id, diagram, canvasRef, settings }: Options) {
       captureVersion(
         diagram,
         canvasRef.current?.getElements() ?? diagram.elements,
+        lastGraph,
       );
 
     try {
@@ -194,6 +196,7 @@ export function useAIGeneration({ id, diagram, canvasRef, settings }: Options) {
     showError,
     freeLimit,
     dismissFreeLimit: () => setFreeLimit(null),
+    replaceGraph: setLastGraph,
     handleMicStart,
     handleMicStop,
     handleSilence,
