@@ -51,9 +51,17 @@ export class FreeLimitError extends Error {
   }
 }
 
+export class MissingGroqKeyError extends Error {
+  constructor() {
+    super("GROQ_API_KEY not set");
+    this.name = "MissingGroqKeyError";
+  }
+}
+
 // free tier; key from server env only
 const groqClient = new OpenAI({
   baseURL: "https://api.groq.com/openai/v1",
+  // the client throws without a key, which would break a build that has none set
   apiKey: process.env.GROQ_API_KEY || "EMPTY",
   timeout: FREE_MODEL_TIMEOUT_MS,
   maxRetries: 0,
@@ -95,6 +103,8 @@ async function requestFreeCompletion(
   messages: OpenAI.Chat.ChatCompletionMessageParam[],
   signal?: AbortSignal,
 ): Promise<OpenAI.Chat.ChatCompletion> {
+  if (!process.env.GROQ_API_KEY) throw new MissingGroqKeyError();
+
   const deadline = Date.now() + FREE_BUDGET_MS;
   const refusals: Array<{ model: GroqModel; waitSeconds: number }> = [];
 

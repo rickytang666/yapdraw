@@ -30,6 +30,15 @@ interface Options {
   settings: UserSettings;
 }
 
+function readErrorCode(reply: string): string | null {
+  try {
+    return JSON.parse(reply).code ?? null;
+  } catch {
+    // the host's own error pages aren't JSON
+    return null;
+  }
+}
+
 export function useAIGeneration({ id, diagram, canvasRef, settings }: Options) {
   const abortRef = useRef<AbortController | null>(null);
   const [loadingPhase, setLoadingPhase] = useState<LoadingPhase>("idle");
@@ -123,17 +132,23 @@ export function useAIGeneration({ id, diagram, canvasRef, settings }: Options) {
           AbortSignal.timeout(30000),
         ]),
       });
+      // with a key saved, the free tier is only used after that key is rejected
+      const hasOwnKey = settings.apiKey !== "";
       if (res.status === 429) {
         const { retryAfterSeconds } = await res.json();
-        // with a key saved, the free tier is only used after that key is rejected
-        setFreeLimit({
-          retryAfterSeconds,
-          isKeyRejected: settings.apiKey !== "",
-        });
+        setFreeLimit({ retryAfterSeconds, isKeyRejected: hasOwnKey });
         return;
       }
       if (!res.ok) {
         const reply = await res.text();
+        if (readErrorCode(reply) === "missing_groq_key") {
+          showError(
+            hasOwnKey
+              ? "Your API key was rejected, and the server has no GROQ_API_KEY to fall back on. Check your key."
+              : "GROQ_API_KEY is not set on the server. Set it, or add your own key in settings.",
+          );
+          return;
+        }
         throw new Error(`diagram request failed (${res.status}): ${reply}`);
       }
       const data = await res.json();
