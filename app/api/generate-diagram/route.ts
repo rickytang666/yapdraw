@@ -1,5 +1,9 @@
 import type { NextRequest } from "next/server";
-import { FreeLimitError, generateDiagram } from "@/lib/ai/llm";
+import {
+  FreeLimitError,
+  generateDiagram,
+  MissingGroqKeyError,
+} from "@/lib/ai/llm";
 import type { ProviderConfig } from "@/lib/ai/llm";
 import type { GraphResponse } from "@/types/diagram";
 import type { DiagramType } from "@/types/library";
@@ -79,6 +83,12 @@ export async function POST(request: NextRequest) {
       return Response.json(
         { error: error.message, retryAfterSeconds: error.retryAfterSeconds },
         { status: 429 },
+      );
+    }
+    if (error instanceof MissingGroqKeyError) {
+      return Response.json(
+        { error: error.message, code: "missing_groq_key" },
+        { status: 500 },
       );
     }
     if (error instanceof Error && error.message.includes("empty graph")) {
