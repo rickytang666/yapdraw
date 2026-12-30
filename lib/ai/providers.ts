@@ -10,6 +10,16 @@ export const PROVIDERS = {
     keyHint: "AIza...",
     model: "gemini-3.5-flash-lite",
   },
+  anthropic: {
+    label: "Anthropic",
+    keyHint: "sk-ant-...",
+    model: "claude-haiku-5-5",
+  },
+  openai: {
+    label: "OpenAI",
+    keyHint: "sk-...",
+    model: "gpt-6.1-terra",
+  },
 } as const;
 
 export type UserProvider = keyof typeof PROVIDERS;

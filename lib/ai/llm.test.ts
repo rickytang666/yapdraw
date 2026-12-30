@@ -26,6 +26,30 @@ function reply(
   service: Service,
   { isCutOff = false } = {},
 ): Response {
+  const usage = { input_tokens: 1, output_tokens: 1 };
+  if (service === "anthropic") {
+    return Response.json({
+      type: "message",
+      id: "1",
+      model: "test",
+      content: [{ type: "text", text: content }],
+      stop_reason: isCutOff ? "max_tokens" : "end_turn",
+      usage,
+    });
+  }
+  if (service === "openai") {
+    const text = { type: "output_text", text: content, annotations: [] };
+    return Response.json({
+      id: "1",
+      created_at: 1,
+      model: "test",
+      output: [
+        { type: "message", role: "assistant", id: "1", content: [text] },
+      ],
+      incomplete_details: isCutOff ? { reason: "max_output_tokens" } : null,
+      usage,
+    });
+  }
   if (service === "google") {
     return Response.json({
       candidates: [
@@ -232,6 +256,18 @@ describe.each(PROVIDER_IDS)("someone's own %s key", (provider) => {
     expect(await res.json()).toMatchObject({ usedFallback: true });
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+});
+
+test("Claude and GPT answer without thinking first", async () => {
+  for (const provider of ["anthropic", "openai"] as const) {
+    fetchMock.mockResolvedValueOnce(drawn(provider));
+    await postPrompt({ providerConfig: { provider, apiKey: "test" } });
+  }
+  const [claude, gpt] = fetchMock.mock.calls.map(([, init]) =>
+    JSON.parse(String(init?.body)),
+  );
+  expect(claude.thinking).toEqual({ type: "disabled" });
+  expect(gpt).toMatchObject({ reasoning: { effort: "none" }, store: false });
 });
 
 test("a limit on someone's own key isn't reported as the free limit", async () => {

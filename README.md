@@ -42,7 +42,7 @@ Watch it on [YouTube](https://youtu.be/gSKKap_LVrg).
 4. Keep talking to refine — add, remove, or change anything
 5. Drag nodes around, or use `[` / `]` to step through AI change history
 
-Works out of the box on the free tier. For higher limits, add your own OpenRouter or Gemini key in the settings panel (⚙️ top right).
+Works out of the box on the free tier. For higher limits, add your own OpenRouter, Google AI Studio, Anthropic or OpenAI key in the settings panel (⚙️ top right).
 
 **Tips:**
 
@@ -77,7 +77,7 @@ DEEPGRAM_API_KEY=...      # console.deepgram.com, Member role
 GROQ_API_KEY=...          # console.groq.com — free tier available
 ```
 
-You can also bring your own OpenRouter or Gemini key via the in-app settings — no env var needed for that.
+You can also bring your own OpenRouter, Google AI Studio, Anthropic or OpenAI key via the in-app settings — no env var needed for that.
 
 ## Self-Hosting
 

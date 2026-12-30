@@ -1,6 +1,14 @@
 import { setTimeout as sleep } from "node:timers/promises";
+import {
+  createAnthropic,
+  type AnthropicLanguageModelOptions,
+} from "@ai-sdk/anthropic";
 import { createGoogle } from "@ai-sdk/google";
 import { groq, type GroqLanguageModelChatOptions } from "@ai-sdk/groq";
+import {
+  createOpenAI,
+  type OpenAILanguageModelResponsesOptions,
+} from "@ai-sdk/openai";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { APICallError, generateText, type LanguageModel } from "ai";
 import type { ExcalidrawElement, GraphResponse } from "@/types/diagram";
@@ -28,8 +36,24 @@ function createUserModel({ provider, apiKey }: ProviderConfig): LanguageModel {
       return createOpenRouter({ apiKey })(PROVIDERS.openrouter.model);
     case "google":
       return createGoogle({ apiKey })(PROVIDERS.google.model);
+    case "anthropic":
+      return createAnthropic({ apiKey })(PROVIDERS.anthropic.model);
+    case "openai":
+      return createOpenAI({ apiKey })(PROVIDERS.openai.model);
   }
 }
+
+// Claude and GPT think first unless told not to, which is slow for live speech
+const USER_MODEL_OPTIONS = {
+  anthropic: {
+    thinking: { type: "disabled" },
+  } satisfies AnthropicLanguageModelOptions,
+  openai: {
+    reasoningEffort: "none",
+    // OpenAI keeps replies on its servers by default
+    store: false,
+  } satisfies OpenAILanguageModelResponsesOptions,
+};
 
 // both models and one retry must fit in the browser's 30s request timeout
 const FREE_BUDGET_MS = 28_000;
@@ -158,11 +182,12 @@ async function requestCompletion(
   signal?: AbortSignal,
 ): Promise<Completion> {
   if (config?.apiKey) {
-    // no temperature: Gemini 3.5 deprecates it and later models may reject it
+    // no temperature: recent Claude and Gemini models reject or ignore it
     return generateText({
       ...prompt,
       model: createUserModel(config),
       maxOutputTokens: MAX_TOKENS,
+      providerOptions: USER_MODEL_OPTIONS,
       abortSignal: signal,
     });
   }
