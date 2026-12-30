@@ -131,7 +131,12 @@ export function readDiagramForPrompt(
     manualEditDebrief?.deletedEdgeKeys.some(({ from, to }) =>
       canvasGraph?.edges.some((edge) => edge.from === from && edge.to === to),
     );
-  return isDrawnUntagged
-    ? { currentGraph: canvasGraph, manualEditDebrief: null }
-    : { currentGraph, manualEditDebrief };
+  if (!canvasGraph || !isDrawnUntagged)
+    return { currentGraph, manualEditDebrief };
+  // the canvas direction is a guess, and wide top-down diagrams read as left-to-right
+  const { direction } = savedGraph;
+  return {
+    currentGraph: { ...canvasGraph, direction },
+    manualEditDebrief: null,
+  };
 }

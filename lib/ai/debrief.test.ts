@@ -146,6 +146,39 @@ describe("readDiagramForPrompt", () => {
     });
   });
 
+  test("keeps the direction and other edits when an arrow is redrawn by hand", () => {
+    const saved: GraphResponse = {
+      direction: "TB",
+      nodes: ["hotel", "lobby", "pool", "spa", "gym"].map((id) => ({
+        id,
+        label: id,
+      })),
+      edges: ["lobby", "pool", "spa", "gym"].map((to) => ({
+        from: "hotel",
+        to,
+      })),
+    };
+    let elements = remove(drawOnCanvas(saved), "arrow-hotel→lobby-0");
+    elements = rename(remove(elements, "gym"), "spa", "Sauna");
+    const { currentGraph, manualEditDebrief } = readDiagramForPrompt(
+      [...elements, handDrawnArrow("hotel", "lobby")],
+      saved,
+    );
+    expect(currentGraph?.direction).toBe("TB");
+    expect(currentGraph?.nodes.map((node) => node.label)).toEqual([
+      "hotel",
+      "lobby",
+      "pool",
+      "Sauna",
+    ]);
+    expect(currentGraph?.edges.map((edge) => edge.to)).toEqual([
+      "pool",
+      "spa",
+      "lobby",
+    ]);
+    expect(manualEditDebrief).toBeNull();
+  });
+
   test("leaves out an imported box deleted before the first prompt", () => {
     const elements = remove(HAND_DRAWN, "hall");
     const { currentGraph, manualEditDebrief } = readDiagramForPrompt(
