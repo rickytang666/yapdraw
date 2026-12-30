@@ -25,7 +25,7 @@ export interface VersionTimelineHandle {
   navigatePrev: () => void;
   navigateNext: () => void;
   restorePreviewed: () => Promise<void>;
-  leavePreview: () => void;
+  leavePreview: () => Promise<void>;
 }
 
 interface Props {
@@ -52,6 +52,7 @@ const VersionTimeline = forwardRef<VersionTimelineHandle, Props>(
     const [selectedId, setSelectedId] = useState<string | null>(null);
     const [isViewing, setIsViewing] = useState(false);
     const liveSnapshotRef = useRef<ExcalidrawElement[] | null>(null);
+    // while set, the preview controls do nothing, so the canvas and the saved diagram stay in step
     const restoreRef = useRef<Promise<void> | null>(null);
 
     const [, setTick] = useState(0);
@@ -62,6 +63,7 @@ const VersionTimeline = forwardRef<VersionTimelineHandle, Props>(
     }, []);
 
     const handleCancelView = useCallback(() => {
+      if (restoreRef.current) return;
       if (liveSnapshotRef.current) {
         canvasRef.current?.updateDiagram(liveSnapshotRef.current, {
           replace: true,
@@ -75,11 +77,13 @@ const VersionTimeline = forwardRef<VersionTimelineHandle, Props>(
 
     const handleSelect = useCallback(
       (v: DiagramVersion) => {
+        if (restoreRef.current) return;
         if (selectedId === v.id) {
           handleCancelView();
           return;
         }
-        if (!isViewing) {
+        // the ref, because isViewing is stale until a finished restore re-renders
+        if (!liveSnapshotRef.current) {
           const live = canvasRef.current?.getElements() ?? [];
           liveSnapshotRef.current = live;
           pauseSave();
@@ -90,7 +94,7 @@ const VersionTimeline = forwardRef<VersionTimelineHandle, Props>(
           replace: true,
         });
       },
-      [selectedId, isViewing, canvasRef, pauseSave, handleCancelView],
+      [selectedId, canvasRef, pauseSave, handleCancelView],
     );
 
     const handleRevert = async (versionId: string) => {
@@ -149,7 +153,9 @@ const VersionTimeline = forwardRef<VersionTimelineHandle, Props>(
         else handleSelect(versions[idx - 1]);
       },
       restorePreviewed,
-      leavePreview() {
+      async leavePreview() {
+        // whoever started the restore reports its failure
+        await restoreRef.current?.catch(() => {});
         if (liveSnapshotRef.current) handleCancelView();
       },
     }));

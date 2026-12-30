@@ -182,7 +182,7 @@ export function useAIGeneration({
       } = data;
       const drawReply = async () => {
         // before drawing, since leaving a preview redraws the old diagram and turns saving back on
-        voicePanelRef.current?.leavePreview();
+        await voicePanelRef.current?.leavePreview();
         const isDrawn = await canvasRef.current?.updateDiagram(elements, {
           replace: true,
           files,

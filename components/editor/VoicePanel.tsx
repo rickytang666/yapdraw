@@ -21,7 +21,7 @@ export interface VoicePanelHandle {
   navigatePrev: () => void;
   navigateNext: () => void;
   restorePreviewed: () => Promise<void>;
-  leavePreview: () => void;
+  leavePreview: () => Promise<void>;
 }
 
 interface VoicePanelProps {
@@ -89,8 +89,8 @@ const VoicePanel = forwardRef<VoicePanelHandle, VoicePanelProps>(
       async restorePreviewed() {
         await timelineRef.current?.restorePreviewed();
       },
-      leavePreview() {
-        timelineRef.current?.leavePreview();
+      async leavePreview() {
+        await timelineRef.current?.leavePreview();
       },
     }));
 
