@@ -2,8 +2,9 @@ import { useCallback } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "@/lib/db";
 import { nanoid } from "nanoid";
+import { graphFromElements } from "@/lib/render/graph-from-elements";
 import type { DiagramVersion } from "@/types/library";
-import type { ExcalidrawElement } from "@/types/diagram";
+import type { ExcalidrawElement, GraphResponse } from "@/types/diagram";
 
 export function useVersionHistory(diagramId: string) {
   const versions =
@@ -18,9 +19,11 @@ export function useVersionHistory(diagramId: string) {
     ) ?? [];
 
   const restoreVersion = useCallback(
-    async (versionId: string) => {
+    async (
+      versionId: string,
+    ): Promise<{ graph: GraphResponse | null } | null> => {
       const diagram = await db.diagrams.get(diagramId);
-      if (!diagram) return;
+      if (!diagram) return null;
 
       const now = Date.now();
       // "Before restore" row so undo is possible
@@ -29,20 +32,27 @@ export function useVersionHistory(diagramId: string) {
         diagramId,
         version: diagram.version,
         elements: diagram.elements,
+        graph: diagram.graph,
         transcript: diagram.transcript,
         savedAt: now,
         label: "Before restore",
       });
 
       const target = await db.versions.get(versionId);
-      if (!target) return;
+      if (!target) return null;
 
+      const graph =
+        target.graph === undefined
+          ? graphFromElements(target.elements)
+          : target.graph;
       await db.diagrams.update(diagramId, {
         elements: target.elements as ExcalidrawElement[],
+        graph,
         transcript: target.transcript,
         updatedAt: now,
         version: diagram.version + 1,
       });
+      return { graph };
     },
     [diagramId],
   );

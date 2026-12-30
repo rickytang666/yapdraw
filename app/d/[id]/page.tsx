@@ -16,6 +16,7 @@ import type { EditorMenuHandle } from "@/components/editor/EditorMenu";
 import { useAutoSave } from "@/hooks/editor/useAutoSave";
 import { useAIGeneration } from "@/hooks/editor/useAIGeneration";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
+import type { GraphResponse } from "@/types/diagram";
 import type { Diagram } from "@/types/library";
 import { useUserSettings } from "@/hooks/useUserSettings";
 import SettingsPanel from "@/components/editor/SettingsPanel";
@@ -65,6 +66,7 @@ export default function EditorPage({ params }: Props) {
     showError,
     freeLimit,
     dismissFreeLimit,
+    replaceGraph,
     handleMicStart,
     handleMicStop,
     handleSilence,
@@ -75,7 +77,8 @@ export default function EditorPage({ params }: Props) {
     if (diagram === null) router.replace("/library");
   }, [diagram, router]);
 
-  function triggerRestoreAnimation() {
+  function handleRestored(graph: GraphResponse | null) {
+    replaceGraph(graph);
     setRestoreFlash(true);
     setTimeout(() => setRestoreFlash(false), 500);
   }
@@ -184,7 +187,7 @@ export default function EditorPage({ params }: Props) {
             onMicStart={handleMicStart}
             onMicStop={handleMicStop}
             canvasRef={canvasRef}
-            onRestoreAnimation={triggerRestoreAnimation}
+            onRestored={handleRestored}
             pauseSave={pauseSave}
             resumeSave={resumeSave}
             onError={showError}

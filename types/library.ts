@@ -76,6 +76,7 @@ export interface DiagramVersion {
   diagramId: string; // FK to Diagram.id
   version: number; // matches Diagram.version at snapshot time
   elements: ExcalidrawElement[];
+  graph?: import("./diagram").GraphResponse | null; // missing on versions saved before graphs were kept
   transcript: string;
   savedAt: number;
   label: string | null; // optional user label, e.g. "before refactor"
