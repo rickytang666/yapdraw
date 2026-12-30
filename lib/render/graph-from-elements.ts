@@ -133,15 +133,23 @@ export function graphFromElements(
             to: attachedNodeId(arrow.endBinding),
           };
     if (!from || !to || !nodeShapes.has(from) || !nodeShapes.has(to)) return [];
-    return [
-      {
-        from,
-        to,
-        label: labels.get(arrow.id) || undefined,
-        strokeStyle: arrow.strokeStyle as StrokeStyle | undefined,
-        endArrowhead: arrow.endArrowhead as EdgeArrowhead | undefined,
-      },
-    ];
+
+    const label = labels.get(arrow.id) || undefined;
+    const strokeStyle = arrow.strokeStyle as StrokeStyle | undefined;
+    const startArrowhead = arrow.startArrowhead as EdgeArrowhead | undefined;
+    const endArrowhead = arrow.endArrowhead as EdgeArrowhead | undefined;
+    const forward = { from, to, label, strokeStyle, endArrowhead };
+    if (!startArrowhead) return [forward];
+    // an edge only has an end head, so a start head becomes an edge the other way
+    const backward = {
+      from: to,
+      to: from,
+      strokeStyle,
+      endArrowhead: startArrowhead,
+    };
+    return endArrowhead === null
+      ? [{ ...backward, label }]
+      : [forward, backward];
   });
 
   const groups = [...groupShapes].map(

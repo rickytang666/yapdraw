@@ -132,6 +132,38 @@ describe("graphFromElements", () => {
     expect(rebuilt?.edges).toHaveLength(1);
   });
 
+  test("turns an arrow with only a start head around", () => {
+    const arrow = {
+      ...handDrawnArrow("hall", "desk"),
+      startArrowhead: "bar",
+      endArrowhead: null,
+    };
+    expect(graphFromElements([...HAND_DRAWN, arrow])?.edges[1]).toMatchObject({
+      from: "desk",
+      to: "hall",
+      endArrowhead: "bar",
+    });
+  });
+
+  test("reads a two-way arrow as one arrow each way", () => {
+    const elements = HAND_DRAWN.map((el) =>
+      el.type === "arrow"
+        ? { ...el, startArrowhead: "dot", endArrowhead: "arrow" }
+        : el,
+    );
+    const label = {
+      id: "arrow-text",
+      type: "text",
+      containerId: "hand-desk-hall",
+      text: "go",
+    };
+    const edges = graphFromElements([...elements, label])?.edges;
+    expect(edges).toMatchObject([
+      { from: "desk", to: "hall", endArrowhead: "arrow", label: "go" },
+      { from: "hall", to: "desk", endArrowhead: "dot" },
+    ]);
+  });
+
   test("joins hand-drawn arrows to tagged boxes", () => {
     // a copy keeps the tag of its original but gets a new element ID
     const elements = drawOnCanvas(SHOP).map((el) =>
