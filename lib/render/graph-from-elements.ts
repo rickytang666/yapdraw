@@ -147,8 +147,10 @@ export function graphFromElements(
     ]),
   );
   for (const [id, box] of nodeShapes) {
-    if (!isHandDrawnBox(box) || attachedIds.has(id)) continue;
-    if (![...nodeShapes.values()].some((other) => isFullyInside(other, box)))
+    const isAroundOthers = [...nodeShapes.values()].some((other) =>
+      isFullyInside(other, box),
+    );
+    if (!isHandDrawnBox(box) || attachedIds.has(id) || !isAroundOthers)
       continue;
     nodeShapes.delete(id);
     groupShapes.set(id, box);

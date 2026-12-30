@@ -131,12 +131,12 @@ export function readDiagramForPrompt(
     const isOwnTag = tag?.type === "node" && tag.id === el.id;
     return !el.isDeleted && savedIds.has(el.id) && !isOwnTag;
   });
-  const hasUntaggedArrow = manualEditDebrief?.deletedEdgeKeys.some(
+  const isDeletedArrowDrawn = manualEditDebrief?.deletedEdgeKeys.some(
     ({ from, to }) =>
       canvasGraph?.edges.some((edge) => edge.from === from && edge.to === to),
   );
   // the notes go by tags, so they call an import's untagged and copied shapes deleted
-  const areNotesWrong = hasUntaggedBox || hasUntaggedArrow;
+  const areNotesWrong = hasUntaggedBox || isDeletedArrowDrawn;
   if (!canvasGraph || !areNotesWrong)
     return { currentGraph, manualEditDebrief };
   // the direction read from the canvas is only a guess
