@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import {
+  CutOffReplyError,
   FreeLimitError,
   generateDiagram,
   MissingGroqKeyError,
@@ -89,6 +90,12 @@ export async function POST(request: NextRequest) {
       return Response.json(
         { error: error.message, code: "missing_groq_key" },
         { status: 500 },
+      );
+    }
+    if (error instanceof CutOffReplyError) {
+      return Response.json(
+        { error: error.message, code: "reply_cut_off" },
+        { status: 422 },
       );
     }
     if (error instanceof Error && error.message.includes("empty graph")) {

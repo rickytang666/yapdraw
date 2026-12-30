@@ -155,7 +155,14 @@ export function useAIGeneration({
       }
       if (!res.ok) {
         const reply = await res.text();
-        if (readErrorCode(reply) === "missing_groq_key") {
+        const errorCode = readErrorCode(reply);
+        if (errorCode === "reply_cut_off") {
+          showError(
+            "This diagram is too large for one AI reply, so your request wasn't applied.",
+          );
+          return;
+        }
+        if (errorCode === "missing_groq_key") {
           showError(
             hasOwnKey
               ? "Your API key was rejected, and the server has no GROQ_API_KEY to fall back on. Check your key."
