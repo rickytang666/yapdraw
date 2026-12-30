@@ -180,15 +180,22 @@ export function useAIGeneration({
         graph: GraphResponse;
         files: BinaryFileData[];
       } = data;
-      lastGraphRef.current = graph;
+      const drawReply = async () => {
+        // before drawing, since leaving a preview redraws the old diagram and turns saving back on
+        voicePanelRef.current?.leavePreview();
+        const isDrawn = await canvasRef.current?.updateDiagram(elements, {
+          replace: true,
+          files,
+        });
+        if (isDrawn) lastGraphRef.current = graph;
+        return isDrawn;
+      };
       setLoadingPhase("rendering");
-      // before drawing, since leaving a preview redraws the old diagram and turns saving back on
-      voicePanelRef.current?.leavePreview();
-      const render = canvasRef.current?.updateDiagram(elements, {
-        replace: true,
-        files,
-      });
-      renderRef.current = render?.catch(() => {});
+      // opening a preview cancels a draw that is still loading fonts, so draw again
+      const render = drawReply().then((isDrawn) =>
+        isDrawn || controller.signal.aborted ? isDrawn : drawReply(),
+      );
+      renderRef.current = render.catch(() => {});
       const isDrawn = await render;
       if (!isDrawn) return;
 
