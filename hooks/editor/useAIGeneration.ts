@@ -18,6 +18,11 @@ import type {
 import type { Diagram } from "@/types/library";
 import type { UserSettings } from "@/hooks/useUserSettings";
 
+export interface FreeLimit {
+  retryAfterSeconds: number | null;
+  isKeyRejected: boolean;
+}
+
 interface Options {
   id: string;
   diagram: Diagram | null | undefined;
@@ -29,6 +34,7 @@ export function useAIGeneration({ id, diagram, canvasRef, settings }: Options) {
   const abortRef = useRef<AbortController | null>(null);
   const [loadingPhase, setLoadingPhase] = useState<LoadingPhase>("idle");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [freeLimit, setFreeLimit] = useState<FreeLimit | null>(null);
   const errorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [lastGraph, setLastGraph] = useState<GraphResponse | null>(null);
   const lastGraphInitRef = useRef(false);
@@ -112,12 +118,22 @@ export function useAIGeneration({ id, diagram, canvasRef, settings }: Options) {
           AbortSignal.timeout(30000),
         ]),
       });
+      if (res.status === 429) {
+        const { retryAfterSeconds } = await res.json();
+        // with a key saved, the free tier is only used after that key is rejected
+        setFreeLimit({
+          retryAfterSeconds,
+          isKeyRejected: settings.apiKey !== "",
+        });
+        return;
+      }
       if (!res.ok) {
         const reply = await res.text();
         throw new Error(`diagram request failed (${res.status}): ${reply}`);
       }
       const data = await res.json();
       unansweredPromptsRef.current = [];
+      setFreeLimit(null);
       if (data.skipped) return;
       if (data.usedFallback)
         showError("api key invalid — used free tier instead");
@@ -176,6 +192,8 @@ export function useAIGeneration({ id, diagram, canvasRef, settings }: Options) {
     isLoading: loadingPhase !== "idle",
     errorMessage,
     showError,
+    freeLimit,
+    dismissFreeLimit: () => setFreeLimit(null),
     handleMicStart,
     handleMicStop,
     handleSilence,

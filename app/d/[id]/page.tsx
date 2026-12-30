@@ -20,6 +20,7 @@ import type { Diagram } from "@/types/library";
 import { useUserSettings } from "@/hooks/useUserSettings";
 import SettingsPanel from "@/components/editor/SettingsPanel";
 import ShortcutsModal from "@/components/editor/ShortcutsModal";
+import FreeLimitMessage from "@/components/editor/FreeLimitMessage";
 import StorageBanner from "@/components/editor/StorageBanner";
 
 interface Props {
@@ -62,6 +63,8 @@ export default function EditorPage({ params }: Props) {
     isLoading,
     errorMessage,
     showError,
+    freeLimit,
+    dismissFreeLimit,
     handleMicStart,
     handleMicStop,
     handleSilence,
@@ -161,7 +164,10 @@ export default function EditorPage({ params }: Props) {
       {settingsOpen && (
         <SettingsPanel
           settings={settings}
-          onSave={setSettings}
+          onSave={(next) => {
+            setSettings(next);
+            dismissFreeLimit();
+          }}
           onClose={() => setSettingsOpen(false)}
         />
       )}
@@ -182,6 +188,7 @@ export default function EditorPage({ params }: Props) {
             pauseSave={pauseSave}
             resumeSave={resumeSave}
             onError={showError}
+            onAddKey={settings.apiKey ? undefined : () => setSettingsOpen(true)}
           />
         </div>
         <div className="flex-1 min-h-0 min-w-0 p-2 mx-3 lg:mx-0 lg:p-3 bg-background">
@@ -202,6 +209,16 @@ export default function EditorPage({ params }: Props) {
             />
             {loadingPhase !== "idle" && (
               <div className="absolute bottom-3 right-3 w-2 h-2 rounded-full bg-zinc-400 animate-pulse pointer-events-none" />
+            )}
+            {freeLimit && (
+              // over the canvas, so it never covers the text box
+              <div className="absolute inset-x-3 bottom-20 z-10 flex justify-center pointer-events-none">
+                <FreeLimitMessage
+                  freeLimit={freeLimit}
+                  onOpenSettings={() => setSettingsOpen(true)}
+                  onDismiss={dismissFreeLimit}
+                />
+              </div>
             )}
             {diagram?.locked && (
               <div className="absolute inset-0 pointer-events-none flex items-end justify-center pb-6 z-10">
