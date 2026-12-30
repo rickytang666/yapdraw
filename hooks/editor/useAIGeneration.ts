@@ -104,8 +104,11 @@ export function useAIGeneration({
 
     try {
       // a prompt sent during a preview changes the previewed version
-      const restore = await voicePanelRef.current?.restorePreviewed();
-      if (restore === "failed") return;
+      const restoreOutcome = await voicePanelRef.current?.restorePreviewed();
+      if (restoreOutcome === "failed") return;
+      // handleVersionRestored can't reach a session that was stopped during the restore
+      if (restoreOutcome === "restored" && micSession)
+        micSession.version = null;
       // the previous diagram must be on the canvas before it is read below
       await renderRef.current;
       // the diagram prop is stale after a restore
