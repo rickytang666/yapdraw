@@ -66,11 +66,11 @@ export default function EditorPage({ params }: Props) {
     showError,
     freeLimit,
     dismissFreeLimit,
-    replaceGraph,
+    handleVersionRestored,
     handleMicStart,
     handleMicStop,
     handleSilence,
-  } = useAIGeneration({ id, diagram, canvasRef, settings });
+  } = useAIGeneration({ id, diagram, canvasRef, voicePanelRef, settings });
 
   useEffect(() => {
     // react-doctor-disable-next-line react-doctor/nextjs-no-client-side-redirect -- diagrams live in IndexedDB, which the server can't read
@@ -78,7 +78,7 @@ export default function EditorPage({ params }: Props) {
   }, [diagram, router]);
 
   function handleRestored(graph: GraphResponse | null) {
-    replaceGraph(graph);
+    handleVersionRestored(graph);
     setRestoreFlash(true);
     setTimeout(() => setRestoreFlash(false), 500);
   }

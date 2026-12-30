@@ -10,6 +10,7 @@ import {
 } from "@/lib/aiVersions";
 import type { LoadingPhase } from "@/components/editor/LoadingIndicator";
 import type { ExcalidrawCanvasHandle } from "@/components/editor/ExcalidrawCanvas";
+import type { VoicePanelHandle } from "@/components/editor/VoicePanel";
 import type {
   ExcalidrawElement,
   GraphResponse,
@@ -27,6 +28,7 @@ interface Options {
   id: string;
   diagram: Diagram | null | undefined;
   canvasRef: React.RefObject<ExcalidrawCanvasHandle | null>;
+  voicePanelRef: React.RefObject<VoicePanelHandle | null>;
   settings: UserSettings;
 }
 
@@ -39,16 +41,23 @@ function readErrorCode(reply: string): string | null {
   }
 }
 
-export function useAIGeneration({ id, diagram, canvasRef, settings }: Options) {
+export function useAIGeneration({
+  id,
+  diagram,
+  canvasRef,
+  voicePanelRef,
+  settings,
+}: Options) {
   const abortRef = useRef<AbortController | null>(null);
   const [loadingPhase, setLoadingPhase] = useState<LoadingPhase>("idle");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [freeLimit, setFreeLimit] = useState<FreeLimit | null>(null);
   const errorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [lastGraph, setLastGraph] = useState<GraphResponse | null>(null);
+  // a ref, because a waiting prompt must see a graph set after it was sent
+  const lastGraphRef = useRef<GraphResponse | null>(null);
   const lastGraphInitRef = useRef(false);
   const renderRef = useRef<Promise<unknown> | undefined>(undefined);
-  const micVersionRef = useRef<UnsavedVersion | null>(null);
+  const micSessionRef = useRef<{ version: UnsavedVersion | null } | null>(null);
   const unansweredPromptsRef = useRef<string[]>([]);
 
   useEffect(() => () => abortRef.current?.abort(), []);
@@ -57,8 +66,7 @@ export function useAIGeneration({ id, diagram, canvasRef, settings }: Options) {
     if (!diagram || lastGraphInitRef.current) return;
     // only the first load counts; later graphs come from generation
     lastGraphInitRef.current = true;
-    // biome-ignore lint/nursery/useReactCompiler: the diagram loads from IndexedDB after the first render
-    if (diagram.graph) setLastGraph(diagram.graph);
+    lastGraphRef.current = diagram.graph;
   }, [diagram]);
 
   function showError(msg: string) {
@@ -68,16 +76,18 @@ export function useAIGeneration({ id, diagram, canvasRef, settings }: Options) {
   }
 
   function handleMicStart() {
-    if (!diagram) return;
-    micVersionRef.current = captureVersion(
-      diagram,
-      canvasRef.current?.getElements() ?? diagram.elements,
-      lastGraph,
-    );
+    // the first prompt fills this in, since the canvas may be showing a preview now
+    micSessionRef.current = { version: null };
   }
 
   function handleMicStop() {
-    micVersionRef.current = null;
+    micSessionRef.current = null;
+  }
+
+  function handleVersionRestored(graph: GraphResponse | null) {
+    lastGraphRef.current = graph;
+    // the version from before the restore isn't what the next prompt changes
+    if (micSessionRef.current) micSessionRef.current.version = null;
   }
 
   async function handleSilence(text: string) {
@@ -89,24 +99,30 @@ export function useAIGeneration({ id, diagram, canvasRef, settings }: Options) {
     // a replaced prompt was never answered, so its words go out with this one
     unansweredPromptsRef.current.push(text.trim());
     const prompt = unansweredPromptsRef.current.join("\n");
-    // read before the wait below, since stopping the mic clears it
-    const micVersion = micVersionRef.current;
-
-    // the previous diagram must be on the canvas before it is read below
-    await renderRef.current;
-    if (controller.signal.aborted) return;
-
-    // a mic session keeps one version, from before its first change
-    const versionBefore =
-      micVersion ??
-      captureVersion(
-        diagram,
-        canvasRef.current?.getElements() ?? diagram.elements,
-        lastGraph,
-      );
+    // read before the waits below, since stopping the mic clears it
+    const micSession = micSessionRef.current;
 
     try {
+      // a prompt sent during a preview changes the previewed version
+      const restoreOutcome = await voicePanelRef.current?.restorePreviewed();
+      if (restoreOutcome === "failed") return;
+      // handleVersionRestored can't reach a session that was stopped during the restore
+      if (restoreOutcome === "restored" && micSession)
+        micSession.version = null;
+      // the previous diagram must be on the canvas before it is read below
+      await renderRef.current;
+      // the diagram prop is stale after a restore
+      const savedDiagram = await db.diagrams.get(id);
+      if (controller.signal.aborted || !savedDiagram) return;
+
       const liveElements = canvasRef.current?.getElements() ?? [];
+      const lastGraph = lastGraphRef.current;
+      // a mic session keeps one version, from before its first change
+      const versionBefore =
+        micSession?.version ??
+        captureVersion(savedDiagram, liveElements, lastGraph);
+      if (micSession) micSession.version = versionBefore;
+
       const hasCanvas = liveElements.length > 0;
       const currentGraph =
         hasCanvas && lastGraph
@@ -120,7 +136,7 @@ export function useAIGeneration({ id, diagram, canvasRef, settings }: Options) {
         body: JSON.stringify({
           transcript: prompt,
           currentGraph,
-          diagramType: diagram.diagramType,
+          diagramType: savedDiagram.diagramType,
           manualEditDebrief: debrief,
           providerConfig: {
             provider: settings.provider,
@@ -168,15 +184,18 @@ export function useAIGeneration({ id, diagram, canvasRef, settings }: Options) {
         graph: GraphResponse;
         files: BinaryFileData[];
       } = data;
-      setLastGraph(graph);
       setLoadingPhase("rendering");
-      const render = canvasRef.current?.updateDiagram(elements, {
-        replace: true,
-        files,
-      });
+      const render = voicePanelRef.current?.drawOverPreview(
+        async () =>
+          (await canvasRef.current?.updateDiagram(elements, {
+            replace: true,
+            files,
+          })) ?? false,
+      );
       renderRef.current = render?.catch(() => {});
       const isDrawn = await render;
       if (!isDrawn) return;
+      lastGraphRef.current = graph;
 
       await saveVersionBeforeChange(
         versionBefore,
@@ -214,7 +233,7 @@ export function useAIGeneration({ id, diagram, canvasRef, settings }: Options) {
     showError,
     freeLimit,
     dismissFreeLimit: () => setFreeLimit(null),
-    replaceGraph: setLastGraph,
+    handleVersionRestored,
     handleMicStart,
     handleMicStop,
     handleSilence,

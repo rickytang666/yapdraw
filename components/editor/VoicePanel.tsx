@@ -20,6 +20,8 @@ export interface VoicePanelHandle {
   focusInput: () => void;
   navigatePrev: () => void;
   navigateNext: () => void;
+  restorePreviewed: VersionTimelineHandle["restorePreviewed"];
+  drawOverPreview: VersionTimelineHandle["drawOverPreview"];
 }
 
 interface VoicePanelProps {
@@ -32,8 +34,8 @@ interface VoicePanelProps {
   onMicStop?: () => void;
   canvasRef: React.RefObject<ExcalidrawCanvasHandle | null>;
   onRestored: (graph: GraphResponse | null) => void;
-  pauseSave: () => void;
-  resumeSave: () => Promise<void>;
+  pauseSave: () => Promise<boolean>;
+  resumeSave: () => void;
   onError?: (msg: string) => void;
   onAddKey?: () => void;
 }
@@ -84,6 +86,13 @@ const VoicePanel = forwardRef<VoicePanelHandle, VoicePanelProps>(
       navigateNext() {
         timelineRef.current?.navigateNext();
       },
+      async restorePreviewed() {
+        const outcome = await timelineRef.current?.restorePreviewed();
+        return outcome ?? "not-previewing";
+      },
+      async drawOverPreview(draw) {
+        return (await timelineRef.current?.drawOverPreview(draw)) ?? false;
+      },
     }));
 
     const handleSilence = (transcript: string) => {
@@ -133,6 +142,7 @@ const VoicePanel = forwardRef<VoicePanelHandle, VoicePanelProps>(
           onRestored={onRestored}
           pauseSave={pauseSave}
           resumeSave={resumeSave}
+          onError={onError}
         />
 
         <div className="flex flex-col items-center gap-2 pt-5 pb-3">
