@@ -1,3 +1,4 @@
+import { readLabels } from "@/lib/render/labels";
 import type { GraphResponse, ExcalidrawElement } from "@/types/diagram";
 
 const SHAPE_TYPES = new Set(["rectangle", "diamond", "ellipse"]);
@@ -8,6 +9,39 @@ export interface DebriefResult {
   deletedEdgeKeys: Array<{ from: string; to: string }>;
 }
 
+// renames go in the graph only: with the old name listed too, the AI sometimes draws the box twice
+export function withCanvasLabels(
+  graph: GraphResponse,
+  elements: ExcalidrawElement[],
+): GraphResponse {
+  const labels = readLabels(elements);
+  const visibleIds = new Set(
+    elements.filter((el) => !el.isDeleted).map((el) => el.id),
+  );
+  const edgeCounts = new Map<string, number>();
+
+  // element ids below must match the ones layoutGraph gives
+  return {
+    ...graph,
+    nodes: graph.nodes.map((node) => ({
+      ...node,
+      label: labels.get(node.id) ?? node.label,
+    })),
+    edges: graph.edges.map((edge) => {
+      const key = `${edge.from}→${edge.to}`;
+      const count = edgeCounts.get(key) ?? 0;
+      edgeCounts.set(key, count + 1);
+      const arrowId = `arrow-${key}-${count}`;
+      if (!visibleIds.has(arrowId)) return edge;
+      return { ...edge, label: labels.get(arrowId) };
+    }),
+    groups: graph.groups?.map((group) => ({
+      ...group,
+      label: labels.get(`group-${group.id}`) ?? group.label,
+    })),
+  };
+}
+
 // plain-text manual edits since last AI gen; built only right before LLM call
 export function buildDebrief(
   elements: ExcalidrawElement[],
@@ -15,7 +49,7 @@ export function buildDebrief(
 ): DebriefResult | null {
   const canvasNodeIds = new Set<string>();
   const canvasEdgeKeys = new Set<string>();
-  const nodeLabelMap = new Map<string, string>();
+  const labels = readLabels(elements);
 
   for (const el of elements) {
     if (el.isDeleted) continue;
@@ -24,8 +58,6 @@ export function buildDebrief(
 
     if (yd.type === "node") {
       canvasNodeIds.add(yd.id);
-      const label = el.label?.text ?? "";
-      if (label) nodeLabelMap.set(yd.id, label);
     } else if (yd.type === "edge") {
       canvasEdgeKeys.add(`${yd.from}→${yd.to}`);
     }
@@ -51,24 +83,13 @@ export function buildDebrief(
     );
   }
 
-  const renamed: string[] = [];
-  for (const node of lastGraph.nodes) {
-    const current = nodeLabelMap.get(node.id);
-    if (current && current !== node.label) {
-      renamed.push(`"${node.label}" → "${current}"`);
-    }
-  }
-  if (renamed.length > 0) {
-    lines.push(`renamed: ${renamed.join(", ")}`);
-  }
-
   const manualAdds: string[] = [];
   for (const el of elements) {
     if (el.isDeleted) continue;
     if (el.customData?.yapdraw) continue;
     if (!SHAPE_TYPES.has(el.type)) continue;
     if (el.containerId) continue;
-    const label = el.label?.text?.trim();
+    const label = labels.get(el.id)?.trim();
     manualAdds.push(
       label ? `a ${el.type} labeled "${label}"` : `an unlabeled ${el.type}`,
     );

@@ -59,7 +59,7 @@ If a "Current diagram" is provided:
 - To delete nodes: omit them from "nodes" and list their ids in "remove": { "nodes": ["id"] }
 - To delete edges: omit them from "edges" and list in "remove": { "edges": [{ "from": "a", "to": "b" }] }
 - Only populate "remove" when the user explicitly asks to delete something
-- If a "Since last generation, the user manually:" section is provided, treat it as ground truth — honour all deletions, renames, and additions listed
+- If a "Since last generation, the user manually:" section is provided, treat it as ground truth — honour all deletions and additions listed
 - **Never infer or autocomplete** — only add what is explicitly stated. Do not add nodes, edges, or services that were not mentioned. If the user says "connects to Postgres", add only Postgres — not Redis, not a cache, not anything else. When in doubt, do less.`;
 
 // ── Type-specific prompts ───────────────────────────────────────────────────
