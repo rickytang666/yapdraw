@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { POST } from "@/app/api/generate-diagram/route";
 import {
   FreeLimitError,
@@ -101,6 +101,13 @@ function rejectedKey(provider: UserProvider): Response {
   );
 }
 
+function hang(_url: unknown, init?: RequestInit): Promise<Response> {
+  return new Promise((_, reject) => {
+    const { signal } = init ?? {};
+    signal?.addEventListener("abort", () => reject(signal.reason));
+  });
+}
+
 function postPrompt(prompt: {
   providerConfig?: ProviderConfig;
   currentGraph?: GraphResponse;
@@ -130,6 +137,11 @@ function generateFree(signal?: AbortSignal) {
   return generateDiagram("add login", null, "freeform", null, null, signal);
 }
 
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
 beforeEach(() => {
   fetchMock.mockReset();
   sleepMock.mockReset();
@@ -144,6 +156,21 @@ describe("free AI limit", () => {
       .mockResolvedValueOnce(drawn());
     await generateFree();
     expect(modelsAsked()).toEqual([MAIN, FALLBACK]);
+  });
+
+  test("uses the second model when the first hangs", async () => {
+    vi.useFakeTimers();
+    // fake timers don't reach the real AbortSignal.timeout
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(), ms);
+      return controller.signal;
+    });
+    fetchMock.mockImplementationOnce(hang).mockResolvedValueOnce(drawn());
+    const free = generateFree();
+    await vi.advanceTimersByTimeAsync(14_000);
+    expect(modelsAsked()).toEqual([MAIN, FALLBACK]);
+    expect((await free).graph.nodes[0].id).toBe("login");
   });
 
   test("waits and asks the model that is free soonest", async () => {
