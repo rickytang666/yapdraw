@@ -25,7 +25,7 @@ export interface VersionTimelineHandle {
   navigatePrev: () => void;
   navigateNext: () => void;
   restorePreviewed: () => Promise<void>;
-  leavePreview: () => Promise<void>;
+  drawOverPreview: (draw: () => Promise<boolean>) => Promise<boolean>;
 }
 
 interface Props {
@@ -52,8 +52,8 @@ const VersionTimeline = forwardRef<VersionTimelineHandle, Props>(
     const [selectedId, setSelectedId] = useState<string | null>(null);
     const [isViewing, setIsViewing] = useState(false);
     const liveSnapshotRef = useRef<ExcalidrawElement[] | null>(null);
-    // while set, the preview controls do nothing, so the canvas and the saved diagram stay in step
-    const restoreRef = useRef<Promise<void> | null>(null);
+    // a running restore or reply draw; the preview controls do nothing until it ends
+    const busyRef = useRef<Promise<unknown> | null>(null);
 
     const [, setTick] = useState(0);
     useEffect(() => {
@@ -63,7 +63,7 @@ const VersionTimeline = forwardRef<VersionTimelineHandle, Props>(
     }, []);
 
     const handleCancelView = useCallback(() => {
-      if (restoreRef.current) return;
+      if (busyRef.current) return;
       if (liveSnapshotRef.current) {
         canvasRef.current?.updateDiagram(liveSnapshotRef.current, {
           replace: true,
@@ -77,7 +77,7 @@ const VersionTimeline = forwardRef<VersionTimelineHandle, Props>(
 
     const handleSelect = useCallback(
       (v: DiagramVersion) => {
-        if (restoreRef.current) return;
+        if (busyRef.current) return;
         if (selectedId === v.id) {
           handleCancelView();
           return;
@@ -120,10 +120,10 @@ const VersionTimeline = forwardRef<VersionTimelineHandle, Props>(
     const restorePreviewed = async () => {
       // the ref, because selectedId is stale until the closed preview re-renders
       if (!liveSnapshotRef.current || !selectedId) return;
-      restoreRef.current ??= handleRevert(selectedId).finally(() => {
-        restoreRef.current = null;
+      busyRef.current ??= handleRevert(selectedId).finally(() => {
+        busyRef.current = null;
       });
-      await restoreRef.current;
+      await busyRef.current;
     };
 
     useEffect(() => {
@@ -153,10 +153,16 @@ const VersionTimeline = forwardRef<VersionTimelineHandle, Props>(
         else handleSelect(versions[idx - 1]);
       },
       restorePreviewed,
-      async leavePreview() {
+      async drawOverPreview(draw) {
         // whoever started the restore reports its failure
-        await restoreRef.current?.catch(() => {});
+        await busyRef.current?.catch(() => {});
+        // before drawing, since it redraws the old diagram and turns saving back on
         if (liveSnapshotRef.current) handleCancelView();
+        const drawing = draw().finally(() => {
+          busyRef.current = null;
+        });
+        busyRef.current = drawing;
+        return drawing;
       },
     }));
 
