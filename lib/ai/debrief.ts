@@ -123,15 +123,22 @@ export function readDiagramForPrompt(
   const currentGraph = withCanvasLabels(savedGraph, elements);
   const manualEditDebrief = buildDebrief(elements, currentGraph);
 
-  // the notes go by tags, so they call an import's untagged and copied shapes deleted
-  const isStillDrawn =
-    manualEditDebrief?.deletedNodeIds.some((id) =>
-      canvasGraph?.nodes.some((node) => node.id === id),
-    ) ||
-    manualEditDebrief?.deletedEdgeKeys.some(({ from, to }) =>
+  const savedIds = new Set(
+    [...savedGraph.nodes, ...(savedGraph.groups ?? [])].map(({ id }) => id),
+  );
+  const hasUntaggedBox = elements.some((el) => {
+    const tag = el.customData?.yapdraw;
+    const isOwnTag = tag?.type === "node" && tag.id === el.id;
+    return !el.isDeleted && savedIds.has(el.id) && !isOwnTag;
+  });
+  const hasUntaggedArrow = manualEditDebrief?.deletedEdgeKeys.some(
+    ({ from, to }) =>
       canvasGraph?.edges.some((edge) => edge.from === from && edge.to === to),
-    );
-  if (!canvasGraph || !isStillDrawn) return { currentGraph, manualEditDebrief };
+  );
+  // the notes go by tags, so they call an import's untagged and copied shapes deleted
+  const areNotesWrong = hasUntaggedBox || hasUntaggedArrow;
+  if (!canvasGraph || !areNotesWrong)
+    return { currentGraph, manualEditDebrief };
   // the direction read from the canvas is only a guess
   const { direction } = savedGraph;
   return {

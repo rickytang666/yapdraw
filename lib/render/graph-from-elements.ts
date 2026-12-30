@@ -45,6 +45,14 @@ function isCenterInside(inner: ExcalidrawElement, outer: ExcalidrawElement) {
   return x > left && x < left + width && y > top && y < top + height;
 }
 
+function isFullyInside(inner: ExcalidrawElement, outer: ExcalidrawElement) {
+  const { x = 0, y = 0, width = 0, height = 0 } = inner;
+  const { x: left = 0, y: top = 0 } = outer;
+  const right = left + (outer.width ?? 0);
+  const bottom = top + (outer.height ?? 0);
+  return x > left && x + width < right && y > top && y + height < bottom;
+}
+
 type Point = [x: number, y: number];
 
 // YapDraw's arrows meet a box in the middle of a side
@@ -130,6 +138,21 @@ export function graphFromElements(
     shapes.set(isCopy ? el.id : tag.id, el);
   }
   if (nodeShapes.size === 0) return null;
+
+  // edges can't join groups, so a box with an arrow stays a box
+  const attachedIds = new Set(
+    arrows.flatMap((arrow) => [
+      arrow.startBinding?.elementId,
+      arrow.endBinding?.elementId,
+    ]),
+  );
+  for (const [id, box] of nodeShapes) {
+    if (!isHandDrawnBox(box) || attachedIds.has(id)) continue;
+    if (![...nodeShapes.values()].some((other) => isFullyInside(other, box)))
+      continue;
+    nodeShapes.delete(id);
+    groupShapes.set(id, box);
+  }
 
   const nodeIds = new Map([...nodeShapes].map(([id, shape]) => [shape.id, id]));
   const attachedNodeId = (binding: ExcalidrawElement["startBinding"]) =>

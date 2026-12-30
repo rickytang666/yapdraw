@@ -196,6 +196,44 @@ describe("readDiagramForPrompt", () => {
     expect(manualEditDebrief).toBeNull();
   });
 
+  const framedHotel = [
+    {
+      id: "frame",
+      type: "rectangle",
+      x: -500,
+      y: -500,
+      width: 2000,
+      height: 2000,
+    },
+    ...drawOnCanvas(HOTEL),
+  ];
+
+  test("reports no edits for an import with a box around tagged ones", () => {
+    const { currentGraph, manualEditDebrief } = readDiagramForPrompt(
+      framedHotel,
+      graphFromElements(framedHotel),
+    );
+    expect(currentGraph?.nodes).toHaveLength(2);
+    expect(currentGraph?.groups).toContainEqual(
+      expect.objectContaining({ id: "frame", nodes: ["hotel", "lobby"] }),
+    );
+    expect(manualEditDebrief).toBeNull();
+  });
+
+  test("reports no edits when an imported box turns into a group", () => {
+    const saved = graphFromElements([
+      ...framedHotel,
+      handDrawnArrow("frame", "hotel"),
+    ]);
+    expect(saved?.nodes).toHaveLength(3);
+    const { currentGraph, manualEditDebrief } = readDiagramForPrompt(
+      framedHotel,
+      saved,
+    );
+    expect(currentGraph?.nodes).toHaveLength(2);
+    expect(manualEditDebrief).toBeNull();
+  });
+
   test("leaves out an imported box deleted before the first prompt", () => {
     const elements = remove(HAND_DRAWN, "hall");
     const { currentGraph, manualEditDebrief } = readDiagramForPrompt(

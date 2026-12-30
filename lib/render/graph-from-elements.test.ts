@@ -6,7 +6,7 @@ import {
 } from "@/lib/render/canvas-fixture";
 import { graphFromElements } from "@/lib/render/graph-from-elements";
 import { layoutGraph } from "@/lib/render/layout";
-import type { GraphResponse } from "@/types/diagram";
+import type { ExcalidrawElement, GraphResponse } from "@/types/diagram";
 
 const SHOP: GraphResponse = {
   direction: "TB",
@@ -215,6 +215,51 @@ describe("graphFromElements", () => {
       { from: "web", to: "desk" },
       { from: "paid", to: "web" },
     ]);
+  });
+
+  describe("with a box drawn around others", () => {
+    const place = (id: string, x: number, size: number): ExcalidrawElement => ({
+      id,
+      type: "rectangle",
+      x,
+      y: -size / 2,
+      width: size,
+      height: size,
+    });
+    const boxes = [
+      place("frame", 0, 500),
+      place("a", 50, 80),
+      place("b", 250, 80),
+    ];
+
+    test("reads it as a group", () => {
+      const label = {
+        id: "t",
+        type: "text",
+        containerId: "frame",
+        text: "Team",
+      };
+      const rebuilt = graphFromElements([...boxes, label]);
+      expect(rebuilt?.nodes.map((node) => node.id)).toEqual(["a", "b"]);
+      expect(rebuilt?.groups).toMatchObject([
+        { id: "frame", label: "Team", nodes: ["a", "b"] },
+      ]);
+    });
+
+    test("keeps it as a box when an arrow is attached", () => {
+      const rebuilt = graphFromElements([
+        ...boxes,
+        place("outside", 900, 80),
+        handDrawnArrow("outside", "frame"),
+      ]);
+      expect(rebuilt?.nodes).toHaveLength(4);
+      expect(rebuilt?.groups).toEqual([]);
+    });
+
+    test("keeps boxes that only overlap", () => {
+      const overlapping = [place("a", 0, 80), place("b", 40, 80)];
+      expect(graphFromElements(overlapping)?.nodes).toHaveLength(2);
+    });
   });
 
   test("reads a wide top-down chart as top-down", () => {
