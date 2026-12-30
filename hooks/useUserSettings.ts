@@ -1,9 +1,7 @@
 "use client";
 
 import { useCallback, useSyncExternalStore } from "react";
-import type { UserProvider } from "@/types/library";
-
-export type { UserProvider };
+import type { UserProvider } from "@/lib/ai/providers";
 
 export interface UserSettings {
   provider: UserProvider;

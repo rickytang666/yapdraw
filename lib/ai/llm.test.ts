@@ -1,19 +1,16 @@
 import { NextRequest } from "next/server";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { POST } from "@/app/api/generate-diagram/route";
 import {
   FreeLimitError,
   generateDiagram,
   type ProviderConfig,
 } from "@/lib/ai/llm";
+import { PROVIDER_IDS, PROVIDERS, type UserProvider } from "@/lib/ai/providers";
 import type { GraphResponse } from "@/types/diagram";
 
-// the Groq client keeps the fetch it finds when llm.ts is imported
-const fetchMock = vi.hoisted(() => {
-  const mock = vi.fn<typeof fetch>();
-  globalThis.fetch = mock;
-  return mock;
-});
+const fetchMock = vi.fn<typeof fetch>();
+vi.stubGlobal("fetch", fetchMock);
 
 const sleepMock = vi.hoisted(() => vi.fn());
 vi.mock("node:timers/promises", () => ({ setTimeout: sleepMock }));
@@ -21,23 +18,98 @@ vi.mock("node:timers/promises", () => ({ setTimeout: sleepMock }));
 const MAIN = "qwen/qwen3.8-27b";
 const FALLBACK = "openai/gpt-oss-120b";
 
-function drawn(): Response {
+type Service = UserProvider | "groq";
+
+// each service's own reply format, with the fields its package checks for
+function reply(
+  content: string,
+  service: Service,
+  { isCutOff = false } = {},
+): Response {
+  const usage = { input_tokens: 1, output_tokens: 1 };
+  if (service === "anthropic") {
+    return Response.json({
+      type: "message",
+      id: "1",
+      model: "test",
+      content: [{ type: "text", text: content }],
+      stop_reason: isCutOff ? "max_tokens" : "end_turn",
+      usage,
+    });
+  }
+  if (service === "openai") {
+    const text = { type: "output_text", text: content, annotations: [] };
+    return Response.json({
+      id: "1",
+      created_at: 1,
+      model: "test",
+      output: [
+        { type: "message", role: "assistant", id: "1", content: [text] },
+      ],
+      incomplete_details: isCutOff ? { reason: "max_output_tokens" } : null,
+      usage,
+    });
+  }
+  if (service === "google") {
+    return Response.json({
+      candidates: [
+        {
+          content: { role: "model", parts: [{ text: content }] },
+          finishReason: isCutOff ? "MAX_TOKENS" : "STOP",
+        },
+      ],
+    });
+  }
+  return Response.json({
+    id: "1",
+    model: "test",
+    choices: [
+      {
+        index: 0,
+        message: { role: "assistant", content },
+        finish_reason: isCutOff ? "length" : "stop",
+      },
+    ],
+  });
+}
+
+function drawn(service: Service = "groq"): Response {
   const graph = {
     direction: "LR",
     nodes: [{ id: "login", label: "Login", color: "blue" }],
     edges: [],
     groups: [],
   };
-  return Response.json({
-    choices: [{ message: { content: JSON.stringify(graph) } }],
+  return reply(JSON.stringify(graph), service);
+}
+
+function cutOff(service: Service = "groq"): Response {
+  const content = '{"nodes":[{"id":"login","label":"Login"},{"id":"da';
+  return reply(content, service, { isCutOff: true });
+}
+
+function rejectedKey(provider: UserProvider): Response {
+  // Google answers a bad key with a 400
+  const isGoogle = provider === "google";
+  const message = isGoogle
+    ? "API key not valid. Please pass a valid API key."
+    : "invalid key";
+  const code = isGoogle ? 400 : 401;
+  return Response.json(
+    { type: "error", error: { code, type: "error", status: "error", message } },
+    { status: code },
+  );
+}
+
+function hang(_url: unknown, init?: RequestInit): Promise<Response> {
+  return new Promise((_, reject) => {
+    const { signal } = init ?? {};
+    signal?.addEventListener("abort", () => reject(signal.reason));
   });
 }
 
-function cutOff(): Response {
-  const content = '{"nodes":[{"id":"login","label":"Login"},{"id":"da';
-  return Response.json({
-    choices: [{ message: { content }, finish_reason: "length" }],
-  });
+function overloaded(): Response {
+  return Response.json({ error: { message: "overloaded" } }, { status: 503 });
 }
 
 function postPrompt(prompt: {
@@ -69,6 +141,12 @@ function generateFree(signal?: AbortSignal) {
   return generateDiagram("add login", null, "freeform", null, null, signal);
 }
 
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
+
 beforeEach(() => {
   fetchMock.mockReset();
   sleepMock.mockReset();
@@ -83,6 +161,21 @@ describe("free AI limit", () => {
       .mockResolvedValueOnce(drawn());
     await generateFree();
     expect(modelsAsked()).toEqual([MAIN, FALLBACK]);
+  });
+
+  test("uses the second model when the first hangs", async () => {
+    vi.useFakeTimers();
+    // fake timers don't reach the real AbortSignal.timeout
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(), ms);
+      return controller.signal;
+    });
+    fetchMock.mockImplementationOnce(hang).mockResolvedValueOnce(drawn());
+    const free = generateFree();
+    await vi.advanceTimersByTimeAsync(14_000);
+    expect(modelsAsked()).toEqual([MAIN, FALLBACK]);
+    expect((await free).graph.nodes[0].id).toBe("login");
   });
 
   test("waits and asks the model that is free soonest", async () => {
@@ -165,6 +258,101 @@ describe("free AI limit", () => {
   });
 });
 
+describe.each(PROVIDER_IDS)("someone's own %s key", (provider) => {
+  const providerConfig: ProviderConfig = { provider, apiKey: "own-key" };
+
+  test("asks that service's model with the key", async () => {
+    fetchMock.mockResolvedValueOnce(drawn(provider));
+    const res = await postPrompt({ providerConfig });
+    expect((await res.json()).graph.nodes[0].id).toBe("login");
+    const [url, init] = fetchMock.mock.calls[0];
+    // Google takes the model in the URL, the others in the body
+    expect(`${url} ${init?.body}`).toContain(PROVIDERS[provider].model);
+    expect(JSON.stringify([...new Headers(init?.headers)])).toContain(
+      "own-key",
+    );
+  });
+
+  test("reports a cut-off reply", async () => {
+    fetchMock.mockResolvedValueOnce(cutOff(provider));
+    const res = await postPrompt({ providerConfig });
+    expect(res.status).toBe(422);
+    expect(await res.json()).toMatchObject({ code: "reply_cut_off" });
+  });
+
+  test("uses the free tier when the key is rejected", async () => {
+    fetchMock
+      .mockResolvedValueOnce(rejectedKey(provider))
+      .mockResolvedValueOnce(drawn());
+    const res = await postPrompt({ providerConfig });
+    expect(await res.json()).toMatchObject({ usedFallback: true });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("someone's own key when its service struggles", () => {
+  const providerConfig: ProviderConfig = {
+    provider: "anthropic",
+    apiKey: "own-key",
+  };
+
+  test("tries once more after an overload", async () => {
+    vi.useFakeTimers();
+    fetchMock
+      .mockResolvedValueOnce(overloaded())
+      .mockResolvedValueOnce(drawn("anthropic"));
+    const res = postPrompt({ providerConfig });
+    await vi.runAllTimersAsync();
+    expect((await res).status).toBe(200);
+  });
+
+  test("gives up after one retry", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    fetchMock.mockImplementation(async () => overloaded());
+    const res = postPrompt({ providerConfig });
+    await vi.runAllTimersAsync();
+    expect((await res).status).toBe(500);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  test("uses the free tier when the retry rejects the key", async () => {
+    vi.useFakeTimers();
+    fetchMock
+      .mockResolvedValueOnce(overloaded())
+      .mockResolvedValueOnce(rejectedKey("anthropic"))
+      .mockResolvedValueOnce(drawn());
+    const res = postPrompt({ providerConfig });
+    await vi.runAllTimersAsync();
+    expect(await (await res).json()).toMatchObject({ usedFallback: true });
+  });
+});
+
+test.each([
+  ["anthropic", "ANTHROPIC_BASE_URL", "https://api.anthropic.com/"],
+  ["openai", "OPENAI_BASE_URL", "https://api.openai.com/"],
+] as const)(
+  "the server's settings can't redirect someone's %s key",
+  async (provider, variable, home) => {
+    vi.stubEnv(variable, "https://elsewhere.example/v1");
+    fetchMock.mockResolvedValueOnce(drawn(provider));
+    await postPrompt({ providerConfig: { provider, apiKey: "own-key" } });
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(new RegExp(`^${home}`));
+  },
+);
+
+test("Claude and GPT answer without thinking first", async () => {
+  for (const provider of ["anthropic", "openai"] as const) {
+    fetchMock.mockResolvedValueOnce(drawn(provider));
+    await postPrompt({ providerConfig: { provider, apiKey: "test" } });
+  }
+  const [claude, gpt] = fetchMock.mock.calls.map(([, init]) =>
+    JSON.parse(String(init?.body)),
+  );
+  expect(claude.thinking).toEqual({ type: "disabled" });
+  expect(gpt).toMatchObject({ reasoning: { effort: "none" }, store: false });
+});
+
 test("a limit on someone's own key isn't reported as the free limit", async () => {
   fetchMock.mockImplementation(
     async () =>
@@ -183,12 +371,10 @@ describe("a reply that isn't a full diagram", () => {
     nodes: [{ id: "shop", label: "Shop" }],
     edges: [],
   };
-  const ownKey: ProviderConfig = { provider: "google", apiKey: "test" };
 
   test.each([
     ["a new diagram", {}],
     ["an existing diagram", { currentGraph }],
-    ["someone's own key", { currentGraph, providerConfig: ownKey }],
   ])("reports a cut-off reply for %s", async (_, prompt) => {
     fetchMock.mockImplementation(async () => cutOff());
     const res = await postPrompt(prompt);
@@ -213,13 +399,29 @@ describe("a reply that isn't a full diagram", () => {
     });
   });
 
+  test("reports a refusal instead of returning the old diagram", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    fetchMock.mockResolvedValueOnce(
+      Response.json({
+        type: "message",
+        id: "1",
+        model: "test",
+        content: [{ type: "text", text: '{"nodes":[{"id":"sh' }],
+        stop_reason: "refusal",
+        usage: { input_tokens: 1, output_tokens: 1 },
+      }),
+    );
+    const res = await postPrompt({
+      currentGraph,
+      providerConfig: { provider: "anthropic", apiKey: "own-key" },
+    });
+    expect(res.status).toBe(500);
+  });
+
   test("small talk shows no error", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const content = '{"nodes":[],"edges":[]}';
     fetchMock.mockImplementation(async () =>
-      Response.json({
-        choices: [{ message: { content }, finish_reason: "stop" }],
-      }),
+      reply('{"nodes":[],"edges":[]}', "groq"),
     );
     const onNew = await postPrompt({});
     expect(await onNew.json()).toEqual({ skipped: true });
@@ -244,7 +446,7 @@ describe("no Groq key on the server", () => {
   });
 
   test("someone's own key still works", async () => {
-    fetchMock.mockResolvedValueOnce(drawn());
+    fetchMock.mockResolvedValueOnce(drawn("openrouter"));
     const { graph } = await generateDiagram(
       "add login",
       null,

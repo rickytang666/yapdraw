@@ -1,3 +1,4 @@
+import { APICallError, RetryError } from "ai";
 import type { NextRequest } from "next/server";
 import {
   CutOffReplyError,
@@ -9,16 +10,13 @@ import type { ProviderConfig } from "@/lib/ai/llm";
 import type { GraphResponse } from "@/types/diagram";
 import type { DiagramType } from "@/types/library";
 
-function isAuthError(err: unknown): boolean {
-  if (!(err instanceof Error)) return false;
-  const msg = err.message.toLowerCase();
-  // OpenAI SDK folds 401/403 into message text; Google sends 400 "pass a valid API key"
-  return (
-    msg.includes("401") ||
-    msg.includes("403") ||
-    msg.includes("unauthorized") ||
-    msg.includes("valid api key")
-  );
+function isRejectedKey(err: unknown): boolean {
+  const lastError = RetryError.isInstance(err) ? err.lastError : err;
+  if (!APICallError.isInstance(lastError)) return false;
+  const { statusCode, message } = lastError;
+  if (statusCode === 401 || statusCode === 403) return true;
+  // Google answers a bad key with a 400
+  return statusCode === 400 && /valid api key/i.test(message);
 }
 
 export async function POST(request: NextRequest) {
@@ -67,7 +65,7 @@ export async function POST(request: NextRequest) {
       return Response.json({ elements, graph, files });
     } catch (err) {
       // bad BYOK → retry on server Groq
-      if (isAuthError(err) && body.providerConfig?.apiKey) {
+      if (isRejectedKey(err) && body.providerConfig?.apiKey) {
         const { elements, graph, files } = await generateDiagram(
           ...args,
           null,
@@ -105,7 +103,11 @@ export async function POST(request: NextRequest) {
       return Response.json({ error: "LLM request timed out" }, { status: 503 });
     }
 
-    console.error("generate-diagram error:", error);
+    // the whole error holds the user's prompt
+    console.error(
+      "generate-diagram error:",
+      error instanceof Error ? error.stack : error,
+    );
     return Response.json(
       { error: "Failed to generate diagram" },
       { status: 500 },

@@ -1,41 +1,66 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import OpenAI from "openai";
+import {
+  createAnthropic,
+  type AnthropicLanguageModelOptions,
+} from "@ai-sdk/anthropic";
+import { createGoogle } from "@ai-sdk/google";
+import { groq, type GroqLanguageModelChatOptions } from "@ai-sdk/groq";
+import {
+  createOpenAI,
+  type OpenAILanguageModelResponsesOptions,
+} from "@ai-sdk/openai";
+import { createOpenRouter } from "@openrouter/ai-sdk-provider";
+import { APICallError, generateText, type LanguageModel } from "ai";
 import type { ExcalidrawElement, GraphResponse } from "@/types/diagram";
-import type { DiagramType, UserProvider } from "@/types/library";
+import type { DiagramType } from "@/types/library";
 import { getSystemPrompt } from "./prompts";
+import { PROVIDERS, type UserProvider } from "./providers";
 import { layoutGraph } from "../render/layout";
 import { fetchIcons } from "../render/icons";
-
-export type { UserProvider };
 
 export interface ProviderConfig {
   provider: UserProvider;
   apiKey: string; // empty → Groq
 }
 
-const USER_PROVIDERS: Record<UserProvider, { baseURL: string; model: string }> =
-  {
-    openrouter: {
-      baseURL: "https://openrouter.ai/api/v1",
-      model: "google/gemini-3.5-flash-lite",
-    },
-    google: {
-      baseURL: "https://generativelanguage.googleapis.com/v1beta/openai/",
-      model: "gemini-3.5-flash-lite",
-    },
-  };
-
-// Google wraps errors in an array, which the OpenAI SDK reads as an empty body
-async function fetchUnwrappingErrors(
-  url: string | URL | Request,
-  init?: RequestInit,
-): Promise<Response> {
-  // react-doctor-disable-next-line react-doctor/no-fetch-response-used-without-status-check -- the next line checks it
-  const res = await fetch(url, init);
-  if (res.ok) return res;
-  const body = await res.text();
-  return new Response(body.trim().replace(/^\[([\s\S]*)\]$/, "$1"), res);
+interface Prompt {
+  instructions: string;
+  prompt: string;
 }
+
+type Completion = Awaited<ReturnType<typeof generateText>>;
+
+// a base URL in the server env would otherwise redirect people's keys
+function createUserModel({ provider, apiKey }: ProviderConfig): LanguageModel {
+  switch (provider) {
+    case "openrouter":
+      return createOpenRouter({ apiKey })(PROVIDERS.openrouter.model);
+    case "google":
+      return createGoogle({ apiKey })(PROVIDERS.google.model);
+    case "anthropic":
+      return createAnthropic({
+        apiKey,
+        baseURL: "https://api.anthropic.com/v1",
+      })(PROVIDERS.anthropic.model);
+    case "openai":
+      return createOpenAI({
+        apiKey,
+        baseURL: "https://api.openai.com/v1",
+      })(PROVIDERS.openai.model);
+  }
+}
+
+// Claude and GPT think first unless told not to, which is slow for live speech
+const USER_MODEL_OPTIONS = {
+  anthropic: {
+    thinking: { type: "disabled" },
+  } satisfies AnthropicLanguageModelOptions,
+  openai: {
+    reasoningEffort: "none",
+    // OpenAI keeps replies on its servers by default
+    store: false,
+  } satisfies OpenAILanguageModelResponsesOptions,
+};
 
 // both models and one retry must fit in the browser's 30s request timeout
 const FREE_BUDGET_MS = 28_000;
@@ -65,54 +90,61 @@ export class CutOffReplyError extends Error {
   }
 }
 
-// free tier; key from server env only
-const groqClient = new OpenAI({
-  baseURL: "https://api.groq.com/openai/v1",
-  // the client throws without a key, which would break a build that has none set
-  apiKey: process.env.GROQ_API_KEY || "EMPTY",
-  timeout: FREE_MODEL_TIMEOUT_MS,
-  maxRetries: 0,
-});
 const MAX_TOKENS = 8000;
 const GROQ_MODEL = {
-  model: "qwen/qwen3.8-27b",
+  id: "qwen/qwen3.8-27b",
   // Groq refuses more of Qwen's prompts when this is higher
-  max_tokens: 3000,
-  temperature: 0.2,
-  reasoning_effort: "none",
+  maxOutputTokens: 3000,
+  reasoningEffort: "none",
 } as const;
 const GROQ_FALLBACK_MODEL = {
-  model: "openai/gpt-oss-120b",
-  max_tokens: MAX_TOKENS,
-  temperature: 0.2,
-  reasoning_effort: "low",
+  id: "openai/gpt-oss-120b",
+  maxOutputTokens: MAX_TOKENS,
+  reasoningEffort: "low",
 } as const;
 
 type GroqModel = typeof GROQ_MODEL | typeof GROQ_FALLBACK_MODEL;
 
 function requestGroq(
-  model: GroqModel,
-  messages: OpenAI.Chat.ChatCompletionMessageParam[],
+  { id, maxOutputTokens, reasoningEffort }: GroqModel,
+  prompt: Prompt,
   signal?: AbortSignal,
-): Promise<OpenAI.Chat.ChatCompletion> {
-  return groqClient.chat.completions.create({ messages, ...model }, { signal });
+): Promise<Completion> {
+  return generateText({
+    ...prompt,
+    // groq() reads GROQ_API_KEY from the server env
+    model: groq(id),
+    maxOutputTokens,
+    temperature: 0.2,
+    providerOptions: {
+      groq: { reasoningEffort } satisfies GroqLanguageModelChatOptions,
+    },
+    // requestFreeCompletion does its own retry, inside the time budget
+    maxRetries: 0,
+    timeout: FREE_MODEL_TIMEOUT_MS,
+    abortSignal: signal,
+  });
 }
 
-function isCutOff(completion: OpenAI.Chat.ChatCompletion): boolean {
-  return completion.choices[0]?.finish_reason === "length";
+function isCutOff(completion: Completion): boolean {
+  return completion.finishReason === "length";
+}
+
+function isRateLimit(err: unknown): err is APICallError {
+  return APICallError.isInstance(err) && err.statusCode === 429;
 }
 
 function readRetryAfter(err: unknown): number | null {
-  if (!(err instanceof OpenAI.RateLimitError)) return null;
+  if (!isRateLimit(err)) return null;
   // Groq sends no header when it counts the prompt as over the whole limit
-  const seconds = Number.parseFloat(err.headers.get("retry-after") ?? "");
+  const seconds = Number.parseFloat(err.responseHeaders?.["retry-after"] ?? "");
   return Number.isNaN(seconds) ? null : seconds;
 }
 
 async function requestFreeCompletion(
-  messages: OpenAI.Chat.ChatCompletionMessageParam[],
+  prompt: Prompt,
   signal?: AbortSignal,
-): Promise<OpenAI.Chat.ChatCompletion> {
+): Promise<Completion> {
   if (!process.env.GROQ_API_KEY) throw new MissingGroqKeyError();
 
   const deadline = Date.now() + FREE_BUDGET_MS;
@@ -121,13 +153,14 @@ async function requestFreeCompletion(
   for (const model of [GROQ_MODEL, GROQ_FALLBACK_MODEL]) {
     const isLastModel = model === GROQ_FALLBACK_MODEL;
     try {
-      const completion = await requestGroq(model, messages, signal);
+      const completion = await requestGroq(model, prompt, signal);
       if (isLastModel || !isCutOff(completion)) return completion;
-      console.warn(`${model.model} reply was cut off`);
+      console.warn(`${model.id} reply was cut off`);
     } catch (err) {
       if (signal?.aborted) throw err;
-      if (isLastModel && !(err instanceof OpenAI.RateLimitError)) throw err;
-      console.warn(`${model.model} failed:`, err);
+      if (isLastModel && !isRateLimit(err)) throw err;
+      // the whole error holds the user's prompt
+      console.warn(`${model.id} failed:`, String(err));
       const waitSeconds = readRetryAfter(err);
       if (waitSeconds !== null) refusals.push({ model, waitSeconds });
     }
@@ -143,33 +176,32 @@ async function requestFreeCompletion(
 
   await sleep(waitMs, undefined, { signal });
   try {
-    return await requestGroq(soonest.model, messages, signal);
+    return await requestGroq(soonest.model, prompt, signal);
   } catch (err) {
-    if (!(err instanceof OpenAI.RateLimitError)) throw err;
+    if (!isRateLimit(err)) throw err;
     throw new FreeLimitError(readRetryAfter(err));
   }
 }
 
 async function requestCompletion(
-  messages: OpenAI.Chat.ChatCompletionMessageParam[],
+  prompt: Prompt,
   config?: ProviderConfig | null,
   signal?: AbortSignal,
-): Promise<OpenAI.Chat.ChatCompletion> {
+): Promise<Completion> {
   if (config?.apiKey) {
-    const { baseURL, model } = USER_PROVIDERS[config.provider];
-    const client = new OpenAI({
-      baseURL,
-      apiKey: config.apiKey,
-      fetch: fetchUnwrappingErrors,
+    // no temperature: recent Claude and Gemini models reject or ignore it
+    return generateText({
+      ...prompt,
+      model: createUserModel(config),
+      maxOutputTokens: MAX_TOKENS,
+      providerOptions: USER_MODEL_OPTIONS,
+      // more would leave someone out of quota waiting on an error
+      maxRetries: 1,
+      abortSignal: signal,
     });
-    // no temperature: Gemini 3.5 deprecates it and later models may reject it
-    return client.chat.completions.create(
-      { messages, max_tokens: MAX_TOKENS, model },
-      { signal },
-    );
   }
 
-  return requestFreeCompletion(messages, signal);
+  return requestFreeCompletion(prompt, signal);
 }
 
 function extractJSON(content: string): string {
@@ -211,15 +243,15 @@ export async function generateDiagram(
     : transcript;
 
   const response = await requestCompletion(
-    [
-      { role: "system", content: getSystemPrompt(diagramType) },
-      { role: "user", content: userMessage },
-    ],
+    { instructions: getSystemPrompt(diagramType), prompt: userMessage },
     providerConfig,
     signal,
   );
   if (isCutOff(response)) throw new CutOffReplyError();
-  const content = response.choices[0]?.message?.content ?? "";
+  if (response.finishReason === "content-filter") {
+    throw new Error("AI refused the prompt");
+  }
+  const content = response.text;
   if (!content) throw new Error("LLM returned empty content");
 
   const jsonStr = extractJSON(content);
