@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { generateDiagram } from "@/lib/ai/llm";
+import { FreeLimitError, generateDiagram } from "@/lib/ai/llm";
 import type { ProviderConfig } from "@/lib/ai/llm";
 import type { GraphResponse } from "@/types/diagram";
 import type { DiagramType } from "@/types/library";
@@ -57,17 +57,30 @@ export async function POST(request: NextRequest) {
       const { elements, graph, files } = await generateDiagram(
         ...args,
         body.providerConfig,
+        request.signal,
       );
       return Response.json({ elements, graph, files });
     } catch (err) {
       // bad BYOK → retry on server Groq
       if (isAuthError(err) && body.providerConfig?.apiKey) {
-        const { elements, graph, files } = await generateDiagram(...args, null);
+        const { elements, graph, files } = await generateDiagram(
+          ...args,
+          null,
+          request.signal,
+        );
         return Response.json({ elements, graph, files, usedFallback: true });
       }
       throw err;
     }
   } catch (error) {
+    // a newer prompt replaced this one, so nobody reads the reply
+    if (request.signal.aborted) return new Response(null, { status: 499 });
+    if (error instanceof FreeLimitError) {
+      return Response.json(
+        { error: error.message, retryAfterSeconds: error.retryAfterSeconds },
+        { status: 429 },
+      );
+    }
     if (error instanceof Error && error.message.includes("empty graph")) {
       return Response.json({ skipped: true });
     }
