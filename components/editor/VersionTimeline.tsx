@@ -32,8 +32,8 @@ interface Props {
   diagramId: string;
   canvasRef: React.RefObject<ExcalidrawCanvasHandle | null>;
   onRestored: (graph: GraphResponse | null) => void;
-  pauseSave: () => void;
-  resumeSave: () => Promise<void>;
+  pauseSave: () => Promise<void>;
+  resumeSave: () => void;
 }
 
 function versionLabel(v: DiagramVersion): string | null {
@@ -103,8 +103,10 @@ const VersionTimeline = forwardRef<VersionTimelineHandle, Props>(
         );
       }
       // the edit saved when the preview opened must land first, or it would undo the restore
-      await resumeSave();
+      await pauseSave();
       const restored = await restoreVersion(versionId);
+      // not earlier, or a failed restore would save the previewed shapes over the latest ones
+      resumeSave();
       if (restored) onRestored(restored.graph);
       setSelectedId(null);
       setIsViewing(false);

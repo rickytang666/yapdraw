@@ -153,14 +153,14 @@ export function useAutoSave(
     return lastSaveRef.current;
   }, [clearSaveTimer, queueSave]);
 
-  const pauseSave = useCallback(() => {
-    flushSave();
+  const pauseSave = useCallback(async () => {
+    const lastSave = flushSave();
     pausedRef.current = true;
+    await lastSave;
   }, [flushSave]);
 
-  const resumeSave = useCallback(async () => {
+  const resumeSave = useCallback(() => {
     pausedRef.current = false;
-    await lastSaveRef.current;
   }, []);
 
   const triggerSave = useCallback(
