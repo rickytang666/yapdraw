@@ -6,6 +6,7 @@ import {
   generateDiagram,
   type ProviderConfig,
 } from "@/lib/ai/llm";
+import type { GraphResponse } from "@/types/diagram";
 
 // the Groq client keeps the fetch it finds when llm.ts is imported
 const fetchMock = vi.hoisted(() => {
@@ -30,6 +31,25 @@ function drawn(): Response {
   return Response.json({
     choices: [{ message: { content: JSON.stringify(graph) } }],
   });
+}
+
+function cutOff(): Response {
+  const content = '{"nodes":[{"id":"login","label":"Login"},{"id":"da';
+  return Response.json({
+    choices: [{ message: { content }, finish_reason: "length" }],
+  });
+}
+
+function postPrompt(prompt: {
+  providerConfig?: ProviderConfig;
+  currentGraph?: GraphResponse;
+}): Promise<Response> {
+  return POST(
+    new NextRequest("http://localhost/api/generate-diagram", {
+      method: "POST",
+      body: JSON.stringify({ transcript: "add login", ...prompt }),
+    }),
+  );
 }
 
 function refused(retryAfter?: string): Response {
@@ -158,17 +178,58 @@ test("a limit on someone's own key isn't reported as the free limit", async () =
   await expect(generation).rejects.not.toBeInstanceOf(FreeLimitError);
 });
 
-describe("no Groq key on the server", () => {
-  const ownKey: ProviderConfig = { provider: "openrouter", apiKey: "test" };
+describe("a reply that isn't a full diagram", () => {
+  const currentGraph: GraphResponse = {
+    nodes: [{ id: "shop", label: "Shop" }],
+    edges: [],
+  };
+  const ownKey: ProviderConfig = { provider: "google", apiKey: "test" };
 
-  function postPrompt(providerConfig: ProviderConfig): Promise<Response> {
-    return POST(
-      new NextRequest("http://localhost/api/generate-diagram", {
-        method: "POST",
-        body: JSON.stringify({ transcript: "add login", providerConfig }),
+  test.each([
+    ["a new diagram", {}],
+    ["an existing diagram", { currentGraph }],
+    ["someone's own key", { currentGraph, providerConfig: ownKey }],
+  ])("reports a cut-off reply for %s", async (_, prompt) => {
+    fetchMock.mockImplementation(async () => cutOff());
+    const res = await postPrompt(prompt);
+    expect(res.status).toBe(422);
+    expect(await res.json()).toMatchObject({ code: "reply_cut_off" });
+  });
+
+  test("the second model redraws what the first cut off", async () => {
+    fetchMock.mockResolvedValueOnce(cutOff()).mockResolvedValueOnce(drawn());
+    const { graph } = await generateFree();
+    expect(graph.nodes[0].id).toBe("login");
+    expect(modelsAsked()).toEqual([MAIN, FALLBACK]);
+  });
+
+  test("a cut-off reply, then a refusal, is reported as the free limit", async () => {
+    fetchMock
+      .mockResolvedValueOnce(cutOff())
+      .mockResolvedValueOnce(refused("60"));
+    await expect(generateFree()).rejects.toMatchObject({
+      name: "FreeLimitError",
+      retryAfterSeconds: 60,
+    });
+  });
+
+  test("small talk shows no error", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const content = '{"nodes":[],"edges":[]}';
+    fetchMock.mockImplementation(async () =>
+      Response.json({
+        choices: [{ message: { content }, finish_reason: "stop" }],
       }),
     );
-  }
+    const onNew = await postPrompt({});
+    expect(await onNew.json()).toEqual({ skipped: true });
+    const onExisting = await postPrompt({ currentGraph });
+    expect(await onExisting.json()).toMatchObject({ graph: currentGraph });
+  });
+});
+
+describe("no Groq key on the server", () => {
+  const ownKey: ProviderConfig = { provider: "openrouter", apiKey: "test" };
 
   beforeEach(() => {
     vi.stubEnv("GROQ_API_KEY", "");
@@ -196,7 +257,9 @@ describe("no Groq key on the server", () => {
   });
 
   test("the route names it when no key is saved", async () => {
-    const res = await postPrompt({ ...ownKey, apiKey: "" });
+    const res = await postPrompt({
+      providerConfig: { ...ownKey, apiKey: "" },
+    });
     expect(res.status).toBe(500);
     expect(await res.json()).toMatchObject({ code: "missing_groq_key" });
     expect(fetchMock).not.toHaveBeenCalled();
@@ -206,7 +269,7 @@ describe("no Groq key on the server", () => {
     fetchMock.mockImplementation(async () =>
       Response.json({ error: { message: "bad key" } }, { status: 401 }),
     );
-    const res = await postPrompt(ownKey);
+    const res = await postPrompt({ providerConfig: ownKey });
     expect(res.status).toBe(500);
     expect(await res.json()).toMatchObject({ code: "missing_groq_key" });
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -217,7 +280,7 @@ describe("no Groq key on the server", () => {
       async () =>
         new Response("{}", { status: 500, headers: { "retry-after-ms": "1" } }),
     );
-    const res = await postPrompt(ownKey);
+    const res = await postPrompt({ providerConfig: ownKey });
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: "Failed to generate diagram" });
   });

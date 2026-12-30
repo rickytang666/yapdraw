@@ -58,6 +58,13 @@ export class MissingGroqKeyError extends Error {
   }
 }
 
+export class CutOffReplyError extends Error {
+  constructor() {
+    super("AI reply was cut off");
+    this.name = "CutOffReplyError";
+  }
+}
+
 // free tier; key from server env only
 const groqClient = new OpenAI({
   baseURL: "https://api.groq.com/openai/v1",
@@ -66,30 +73,33 @@ const groqClient = new OpenAI({
   timeout: FREE_MODEL_TIMEOUT_MS,
   maxRetries: 0,
 });
+const MAX_TOKENS = 8000;
 const GROQ_MODEL = {
   model: "qwen/qwen3.8-27b",
+  // Groq refuses more of Qwen's prompts when this is higher
+  max_tokens: 3000,
   temperature: 0.2,
   reasoning_effort: "none",
 } as const;
 const GROQ_FALLBACK_MODEL = {
   model: "openai/gpt-oss-120b",
+  max_tokens: MAX_TOKENS,
   temperature: 0.2,
   reasoning_effort: "low",
 } as const;
 
 type GroqModel = typeof GROQ_MODEL | typeof GROQ_FALLBACK_MODEL;
 
-const MAX_TOKENS = 3000;
-
 function requestGroq(
   model: GroqModel,
   messages: OpenAI.Chat.ChatCompletionMessageParam[],
   signal?: AbortSignal,
 ): Promise<OpenAI.Chat.ChatCompletion> {
-  return groqClient.chat.completions.create(
-    { messages, max_tokens: MAX_TOKENS, ...model },
-    { signal },
-  );
+  return groqClient.chat.completions.create({ messages, ...model }, { signal });
+}
+
+function isCutOff(completion: OpenAI.Chat.ChatCompletion): boolean {
+  return completion.choices[0]?.finish_reason === "length";
 }
 
 function readRetryAfter(err: unknown): number | null {
@@ -109,11 +119,13 @@ async function requestFreeCompletion(
   const refusals: Array<{ model: GroqModel; waitSeconds: number }> = [];
 
   for (const model of [GROQ_MODEL, GROQ_FALLBACK_MODEL]) {
+    const isLastModel = model === GROQ_FALLBACK_MODEL;
     try {
-      return await requestGroq(model, messages, signal);
+      const completion = await requestGroq(model, messages, signal);
+      if (isLastModel || !isCutOff(completion)) return completion;
+      console.warn(`${model.model} reply was cut off`);
     } catch (err) {
       if (signal?.aborted) throw err;
-      const isLastModel = model === GROQ_FALLBACK_MODEL;
       if (isLastModel && !(err instanceof OpenAI.RateLimitError)) throw err;
       console.warn(`${model.model} failed:`, err);
       const waitSeconds = readRetryAfter(err);
@@ -206,6 +218,7 @@ export async function generateDiagram(
     providerConfig,
     signal,
   );
+  if (isCutOff(response)) throw new CutOffReplyError();
   const content = response.choices[0]?.message?.content ?? "";
   if (!content) throw new Error("LLM returned empty content");
 
