@@ -21,10 +21,12 @@ import type { ExcalidrawElement, GraphResponse } from "@/types/diagram";
 import type { DiagramVersion } from "@/types/library";
 import { relativeTime } from "@/lib/utils";
 
+type RestoreOutcome = "not-previewing" | "restored" | "failed";
+
 export interface VersionTimelineHandle {
   navigatePrev: () => void;
   navigateNext: () => void;
-  restorePreviewed: () => Promise<void>;
+  restorePreviewed: () => Promise<RestoreOutcome>;
   drawOverPreview: (draw: () => Promise<boolean>) => Promise<boolean>;
 }
 
@@ -34,6 +36,7 @@ interface Props {
   onRestored: (graph: GraphResponse | null) => void;
   pauseSave: () => Promise<void>;
   resumeSave: () => void;
+  onError?: (msg: string) => void;
 }
 
 function versionLabel(v: DiagramVersion): string | null {
@@ -45,7 +48,7 @@ function versionLabel(v: DiagramVersion): string | null {
 
 const VersionTimeline = forwardRef<VersionTimelineHandle, Props>(
   function VersionTimeline(
-    { diagramId, canvasRef, onRestored, pauseSave, resumeSave },
+    { diagramId, canvasRef, onRestored, pauseSave, resumeSave, onError },
     ref,
   ) {
     const { versions, restoreVersion } = useVersionHistory(diagramId);
@@ -97,33 +100,37 @@ const VersionTimeline = forwardRef<VersionTimelineHandle, Props>(
       [selectedId, canvasRef, pauseSave, handleCancelView],
     );
 
+    // a failure leaves the preview open and saving paused, so nothing is lost
     const handleRevert = async (versionId: string) => {
-      const target = versions.find((v) => v.id === versionId);
-      if (!target) return;
-      if (!isViewing) {
-        canvasRef.current?.updateDiagram(
-          target.elements as ExcalidrawElement[],
-          { replace: true },
-        );
+      try {
+        // the edit saved when the preview opened must land first, or it would undo the restore
+        await pauseSave();
+        const restored = await restoreVersion(versionId);
+        if (!restored) {
+          onError?.(
+            "This version was removed, so it can't be restored. Press Escape to go back.",
+          );
+          return;
+        }
+        resumeSave();
+        onRestored(restored.graph);
+        setSelectedId(null);
+        setIsViewing(false);
+        liveSnapshotRef.current = null;
+      } catch (err) {
+        console.error("restore failed:", err);
+        onError?.("This version couldn't be restored. Try again.");
       }
-      // the edit saved when the preview opened must land first, or it would undo the restore
-      await pauseSave();
-      const restored = await restoreVersion(versionId);
-      // not earlier, or a failed restore would save the previewed shapes over the latest ones
-      resumeSave();
-      if (restored) onRestored(restored.graph);
-      setSelectedId(null);
-      setIsViewing(false);
-      liveSnapshotRef.current = null;
     };
 
-    const restorePreviewed = async () => {
+    const restorePreviewed = async (): Promise<RestoreOutcome> => {
       // the ref, because selectedId is stale until the closed preview re-renders
-      if (!liveSnapshotRef.current || !selectedId) return;
+      if (!liveSnapshotRef.current || !selectedId) return "not-previewing";
       busyRef.current ??= handleRevert(selectedId).finally(() => {
         busyRef.current = null;
       });
       await busyRef.current;
+      return liveSnapshotRef.current ? "failed" : "restored";
     };
 
     useEffect(() => {
@@ -154,8 +161,7 @@ const VersionTimeline = forwardRef<VersionTimelineHandle, Props>(
       },
       restorePreviewed,
       async drawOverPreview(draw) {
-        // whoever started the restore reports its failure
-        await busyRef.current?.catch(() => {});
+        await busyRef.current;
         // before drawing, since it redraws the old diagram and turns saving back on
         if (liveSnapshotRef.current) handleCancelView();
         const drawing = draw().finally(() => {

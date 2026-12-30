@@ -20,7 +20,7 @@ export interface VoicePanelHandle {
   focusInput: () => void;
   navigatePrev: () => void;
   navigateNext: () => void;
-  restorePreviewed: () => Promise<void>;
+  restorePreviewed: VersionTimelineHandle["restorePreviewed"];
   drawOverPreview: VersionTimelineHandle["drawOverPreview"];
 }
 
@@ -87,7 +87,8 @@ const VoicePanel = forwardRef<VoicePanelHandle, VoicePanelProps>(
         timelineRef.current?.navigateNext();
       },
       async restorePreviewed() {
-        await timelineRef.current?.restorePreviewed();
+        const outcome = await timelineRef.current?.restorePreviewed();
+        return outcome ?? "not-previewing";
       },
       async drawOverPreview(draw) {
         return (await timelineRef.current?.drawOverPreview(draw)) ?? false;
@@ -141,6 +142,7 @@ const VoicePanel = forwardRef<VoicePanelHandle, VoicePanelProps>(
           onRestored={onRestored}
           pauseSave={pauseSave}
           resumeSave={resumeSave}
+          onError={onError}
         />
 
         <div className="flex flex-col items-center gap-2 pt-5 pb-3">
