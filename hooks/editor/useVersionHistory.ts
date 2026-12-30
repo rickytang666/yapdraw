@@ -22,8 +22,10 @@ export function useVersionHistory(diagramId: string) {
     async (
       versionId: string,
     ): Promise<{ graph: GraphResponse | null } | null> => {
-      const diagram = await db.diagrams.get(diagramId);
-      const target = await db.versions.get(versionId);
+      const [diagram, target] = await Promise.all([
+        db.diagrams.get(diagramId),
+        db.versions.get(versionId),
+      ]);
       if (!diagram || !target) return null;
 
       const now = Date.now();
