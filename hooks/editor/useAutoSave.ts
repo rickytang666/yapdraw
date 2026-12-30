@@ -45,17 +45,17 @@ export function useAutoSave(
   const latestSceneRef = useRef<Scene | null>(null);
   const sceneHashRef = useRef<number | null>(null);
   const isDirtyRef = useRef(false);
-  const lastSaveRef = useRef<Promise<void> | null>(null);
+  const lastSaveRef = useRef<Promise<boolean> | null>(null);
 
   const writeScene = useCallback(
     async (
       { elements, files }: Scene,
       thumbnailExport: Promise<string> | undefined,
-    ) => {
+    ): Promise<boolean> => {
       setSaveStatus("saving");
       try {
         const diagram = await db.diagrams.get(diagramId);
-        if (!diagram) return;
+        if (!diagram) return false;
 
         const now = Date.now();
         const newVersion = diagram.version + 1;
@@ -110,6 +110,7 @@ export function useAutoSave(
         // written last: it is slow, and the page may be closing
         const thumbnail = await thumbnailExport?.catch(() => "");
         if (thumbnail) await db.diagrams.update(diagramId, { thumbnail });
+        return true;
       } catch (err) {
         if (err instanceof DOMException && err.name === "QuotaExceededError") {
           setSaveStatus("quota");
@@ -117,6 +118,7 @@ export function useAutoSave(
           console.error("Auto-save failed:", err);
           setSaveStatus("error");
         }
+        return false;
       }
     },
     [diagramId],
@@ -153,11 +155,15 @@ export function useAutoSave(
     return lastSaveRef.current;
   }, [clearSaveTimer, queueSave]);
 
+  // resolves to false when the latest edit couldn't be saved
   const pauseSave = useCallback(async () => {
     const lastSave = flushSave();
     pausedRef.current = true;
-    await lastSave;
-  }, [flushSave]);
+    const isSaved = (await lastSave) ?? true;
+    if (isSaved || !latestSceneRef.current) return isSaved;
+    // a failed save left the edit only in memory, so try it once more
+    return queueSave(latestSceneRef.current);
+  }, [flushSave, queueSave]);
 
   const resumeSave = useCallback(() => {
     pausedRef.current = false;

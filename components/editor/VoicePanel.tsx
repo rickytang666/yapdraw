@@ -34,7 +34,7 @@ interface VoicePanelProps {
   onMicStop?: () => void;
   canvasRef: React.RefObject<ExcalidrawCanvasHandle | null>;
   onRestored: (graph: GraphResponse | null) => void;
-  pauseSave: () => Promise<void>;
+  pauseSave: () => Promise<boolean>;
   resumeSave: () => void;
   onError?: (msg: string) => void;
   onAddKey?: () => void;

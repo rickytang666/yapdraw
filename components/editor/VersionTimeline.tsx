@@ -34,7 +34,7 @@ interface Props {
   diagramId: string;
   canvasRef: React.RefObject<ExcalidrawCanvasHandle | null>;
   onRestored: (graph: GraphResponse | null) => void;
-  pauseSave: () => Promise<void>;
+  pauseSave: () => Promise<boolean>;
   resumeSave: () => void;
   onError?: (msg: string) => void;
 }
@@ -104,7 +104,13 @@ const VersionTimeline = forwardRef<VersionTimelineHandle, Props>(
     const handleRevert = async (versionId: string) => {
       try {
         // the edit saved when the preview opened must land first, or it would undo the restore
-        await pauseSave();
+        const isLatestSaved = await pauseSave();
+        if (!isLatestSaved) {
+          onError?.(
+            "Your last edit isn't saved, so nothing was restored. Try again.",
+          );
+          return;
+        }
         const restored = await restoreVersion(versionId);
         if (!restored) {
           onError?.(
