@@ -24,6 +24,8 @@ import { relativeTime } from "@/lib/utils";
 export interface VersionTimelineHandle {
   navigatePrev: () => void;
   navigateNext: () => void;
+  restorePreviewed: () => Promise<void>;
+  leavePreview: () => void;
 }
 
 interface Props {
@@ -50,6 +52,7 @@ const VersionTimeline = forwardRef<VersionTimelineHandle, Props>(
     const [selectedId, setSelectedId] = useState<string | null>(null);
     const [isViewing, setIsViewing] = useState(false);
     const liveSnapshotRef = useRef<ExcalidrawElement[] | null>(null);
+    const restoreRef = useRef<Promise<void> | null>(null);
 
     const [, setTick] = useState(0);
     useEffect(() => {
@@ -108,6 +111,15 @@ const VersionTimeline = forwardRef<VersionTimelineHandle, Props>(
       liveSnapshotRef.current = null;
     };
 
+    const restorePreviewed = async () => {
+      // the ref, because selectedId is stale until the closed preview re-renders
+      if (!liveSnapshotRef.current || !selectedId) return;
+      restoreRef.current ??= handleRevert(selectedId).finally(() => {
+        restoreRef.current = null;
+      });
+      await restoreRef.current;
+    };
+
     useEffect(() => {
       if (!isViewing) return;
       function onKey(e: KeyboardEvent) {
@@ -118,27 +130,27 @@ const VersionTimeline = forwardRef<VersionTimelineHandle, Props>(
       // react-doctor-disable-next-line react-doctor/prefer-use-effect-event -- React 19.2 never refreshes effect events inside forwardRef
     }, [isViewing, handleCancelView]);
 
-    useImperativeHandle(
-      ref,
-      () => ({
-        navigatePrev() {
-          if (versions.length === 0) return;
-          if (!selectedId) {
-            if (versions.length > 1) handleSelect(versions[1]);
-            return;
-          }
-          const idx = versions.findIndex((v) => v.id === selectedId);
-          if (idx < versions.length - 1) handleSelect(versions[idx + 1]);
-        },
-        navigateNext() {
-          if (!selectedId) return;
-          const idx = versions.findIndex((v) => v.id === selectedId);
-          if (idx === 0) handleCancelView();
-          else handleSelect(versions[idx - 1]);
-        },
-      }),
-      [versions, selectedId, handleSelect, handleCancelView],
-    );
+    useImperativeHandle(ref, () => ({
+      navigatePrev() {
+        if (versions.length === 0) return;
+        if (!selectedId) {
+          if (versions.length > 1) handleSelect(versions[1]);
+          return;
+        }
+        const idx = versions.findIndex((v) => v.id === selectedId);
+        if (idx < versions.length - 1) handleSelect(versions[idx + 1]);
+      },
+      navigateNext() {
+        if (!selectedId) return;
+        const idx = versions.findIndex((v) => v.id === selectedId);
+        if (idx === 0) handleCancelView();
+        else handleSelect(versions[idx - 1]);
+      },
+      restorePreviewed,
+      leavePreview() {
+        if (liveSnapshotRef.current) handleCancelView();
+      },
+    }));
 
     const selectedVersion = selectedId
       ? versions.find((v) => v.id === selectedId)
@@ -277,7 +289,7 @@ const VersionTimeline = forwardRef<VersionTimelineHandle, Props>(
             </div>
             <div className="px-3 pb-2.5 flex items-center gap-2 border-t border-border-subtle pt-2">
               <button
-                onClick={() => handleRevert(selectedVersion.id)}
+                onClick={restorePreviewed}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[11px] font-medium bg-primary hover:bg-primary-hover text-white transition-colors"
               >
                 <IconArrowBackUp size={12} />
