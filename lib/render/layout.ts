@@ -146,6 +146,69 @@ function sideMiddle(box: Box, toward: Pt, direction: LayoutDirection): Pt {
     : { x: toward.x > cx ? box.x + box.w : box.x, y: cy };
 }
 
+function isCrossing(start: Pt, end: Pt, box: Box): boolean {
+  // how far along the line each side is, 0 to 1; a level or upright line divides by zero, which still compares correctly
+  const atLeft = (box.x - start.x) / (end.x - start.x);
+  const atRight = (box.x + box.w - start.x) / (end.x - start.x);
+  const atTop = (box.y - start.y) / (end.y - start.y);
+  const atBottom = (box.y + box.h - start.y) / (end.y - start.y);
+  const enter = Math.max(
+    0,
+    Math.min(atLeft, atRight),
+    Math.min(atTop, atBottom),
+  );
+  const exit = Math.min(
+    1,
+    Math.max(atLeft, atRight),
+    Math.max(atTop, atBottom),
+  );
+  return enter < exit;
+}
+
+// rerouted arrows turn at different levels so they don't cover each other; Dagre leaves 50px or more before the next row
+const LANE_OFFSETS = [0, 12, -12, 24, -24];
+
+// moving an arrow's ends slants its first and last stretch, which can cut through a taller shape in the same row
+function routeArrow(
+  waypoints: Pt[],
+  from: Box,
+  to: Box,
+  otherBoxes: Box[],
+  direction: LayoutDirection,
+  laneOffset: number,
+): Pt[] {
+  const afterStart = waypoints[1];
+  const beforeEnd = waypoints[waypoints.length - 2];
+  const start = sideMiddle(from, afterStart, direction);
+  const end = sideMiddle(to, beforeEnd, direction);
+
+  const isBlocked = (tip: Pt, waypoint: Pt): boolean =>
+    otherBoxes.some((box) => isCrossing(tip, waypoint, box));
+  const isStartBlocked = isBlocked(start, afterStart);
+  const isEndBlocked = isBlocked(end, beforeEnd);
+
+  const axis = direction === "TB" ? "y" : "x";
+  const middle = waypoints.slice(1, -1).map((point) => {
+    const isTurn =
+      (isStartBlocked && point === afterStart) ||
+      (isEndBlocked && point === beforeEnd);
+    return isTurn ? { ...point, [axis]: point[axis] + laneOffset } : point;
+  });
+
+  // a waypoint is between two rows, so a corner level with it stays clear of both
+  const cornerAt = (tip: Pt, waypoint: Pt): Pt => ({
+    ...tip,
+    [axis]: waypoint[axis],
+  });
+  return [
+    start,
+    ...(isStartBlocked ? [cornerAt(start, middle[0])] : []),
+    ...middle,
+    ...(isEndBlocked ? [cornerAt(end, middle[middle.length - 1])] : []),
+    end,
+  ];
+}
+
 // ── Main layout ─────────────────────────────────────────────────────────────
 
 export function layoutGraph(graph: GraphResponse): {
@@ -363,6 +426,7 @@ export function layoutGraph(graph: GraphResponse): {
   // bound arrows need points + binding metadata in lockstep → easy normalization crash
 
   const edgeCounts = new Map<string, number>();
+  let reroutedCount = 0;
 
   for (const edge of edges) {
     if (
@@ -377,17 +441,25 @@ export function layoutGraph(graph: GraphResponse): {
     edgeCounts.set(key, count + 1);
 
     const dagreEdge = g.edge({ v: edge.from, w: edge.to });
-    const waypoints: Pt[] = [...(dagreEdge?.points ?? [])];
+    const waypoints: Pt[] = dagreEdge?.points ?? [];
     const from = boxes.get(edge.from);
     const to = boxes.get(edge.to);
-    if (waypoints.length < 2 || !from || !to) continue;
+    // Dagre always puts a waypoint between an arrow's two ends
+    if (waypoints.length < 3 || !from || !to) continue;
 
-    const last = waypoints.length - 1;
-    waypoints[0] = sideMiddle(from, waypoints[1], direction);
-    waypoints[last] = sideMiddle(to, waypoints[last - 1], direction);
-
-    const start = waypoints[0];
-    const rest = waypoints.slice(1);
+    const otherBoxes = [...boxes.values()].filter(
+      (box) => box !== from && box !== to,
+    );
+    const route = routeArrow(
+      waypoints,
+      from,
+      to,
+      otherBoxes,
+      direction,
+      LANE_OFFSETS[reroutedCount % LANE_OFFSETS.length],
+    );
+    if (route.length > waypoints.length) reroutedCount++;
+    const [start, ...rest] = route;
 
     // points[] are offsets from arrow x,y; first point must be [0,0]
     const points = [
@@ -398,7 +470,7 @@ export function layoutGraph(graph: GraphResponse): {
       ]),
     ];
 
-    const end = waypoints[last];
+    const end = rest[rest.length - 1];
     const width = Math.abs(end.x - start.x) || 1;
     const height = Math.abs(end.y - start.y) || 1;
 
