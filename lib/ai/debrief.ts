@@ -1,7 +1,9 @@
+import {
+  graphFromElements,
+  isHandDrawnBox,
+} from "@/lib/render/graph-from-elements";
 import { readLabels } from "@/lib/render/labels";
 import type { GraphResponse, ExcalidrawElement } from "@/types/diagram";
-
-const SHAPE_TYPES = new Set(["rectangle", "diamond", "ellipse"]);
 
 export interface DebriefResult {
   text: string;
@@ -85,10 +87,7 @@ export function buildDebrief(
 
   const manualAdds: string[] = [];
   for (const el of elements) {
-    if (el.isDeleted) continue;
-    if (el.customData?.yapdraw) continue;
-    if (!SHAPE_TYPES.has(el.type)) continue;
-    if (el.containerId) continue;
+    if (el.isDeleted || !isHandDrawnBox(el)) continue;
     const label = labels.get(el.id)?.trim();
     manualAdds.push(
       label ? `a ${el.type} labeled "${label}"` : `an unlabeled ${el.type}`,
@@ -105,4 +104,34 @@ export function buildDebrief(
     deletedNodeIds: deletedNodes.map((n) => n.id),
     deletedEdgeKeys: deletedEdges.map((e) => ({ from: e.from, to: e.to })),
   };
+}
+
+export function readDiagramForPrompt(
+  elements: ExcalidrawElement[],
+  savedGraph: GraphResponse | null,
+): {
+  currentGraph: GraphResponse | null;
+  manualEditDebrief: DebriefResult | null;
+} {
+  if (elements.length === 0)
+    return { currentGraph: null, manualEditDebrief: null };
+
+  const canvasGraph = graphFromElements(elements);
+  if (!savedGraph)
+    return { currentGraph: canvasGraph, manualEditDebrief: null };
+
+  const currentGraph = withCanvasLabels(savedGraph, elements);
+  const manualEditDebrief = buildDebrief(elements, currentGraph);
+
+  // an import's graph is saved before its shapes are tagged, so the notes call them deleted
+  const isDrawnUntagged =
+    manualEditDebrief?.deletedNodeIds.some((id) =>
+      canvasGraph?.nodes.some((node) => node.id === id),
+    ) ||
+    manualEditDebrief?.deletedEdgeKeys.some(({ from, to }) =>
+      canvasGraph?.edges.some((edge) => edge.from === from && edge.to === to),
+    );
+  return isDrawnUntagged
+    ? { currentGraph: canvasGraph, manualEditDebrief: null }
+    : { currentGraph, manualEditDebrief };
 }

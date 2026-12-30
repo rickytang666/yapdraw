@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { db } from "@/lib/db";
-import { buildDebrief, withCanvasLabels } from "@/lib/ai/debrief";
+import { readDiagramForPrompt } from "@/lib/ai/debrief";
 import {
   captureVersion,
   saveVersionBeforeChange,
@@ -123,12 +123,10 @@ export function useAIGeneration({
         captureVersion(savedDiagram, liveElements, lastGraph);
       if (micSession) micSession.version = versionBefore;
 
-      const hasCanvas = liveElements.length > 0;
-      const currentGraph =
-        hasCanvas && lastGraph
-          ? withCanvasLabels(lastGraph, liveElements)
-          : null;
-      const debrief = currentGraph && buildDebrief(liveElements, currentGraph);
+      const { currentGraph, manualEditDebrief } = readDiagramForPrompt(
+        liveElements,
+        lastGraph,
+      );
 
       const res = await fetch("/api/generate-diagram", {
         method: "POST",
@@ -137,7 +135,7 @@ export function useAIGeneration({
           transcript: prompt,
           currentGraph,
           diagramType: savedDiagram.diagramType,
-          manualEditDebrief: debrief,
+          manualEditDebrief,
           providerConfig: {
             provider: settings.provider,
             apiKey: settings.apiKey,

@@ -1,5 +1,9 @@
 import { describe, expect, test } from "vitest";
-import { drawOnCanvas } from "@/lib/render/canvas-fixture";
+import {
+  drawOnCanvas,
+  HAND_DRAWN,
+  handDrawnArrow,
+} from "@/lib/render/canvas-fixture";
 import { graphFromElements } from "@/lib/render/graph-from-elements";
 import { layoutGraph } from "@/lib/render/layout";
 import type { GraphResponse } from "@/types/diagram";
@@ -104,8 +108,51 @@ describe("graphFromElements", () => {
     expect(rebuilt?.nodes).toHaveLength(3);
   });
 
-  test("gives null for an empty or hand-drawn canvas", () => {
+  test("reads hand-drawn boxes and the arrow attached to both", () => {
+    const rebuilt = graphFromElements([
+      ...HAND_DRAWN,
+      {
+        id: "arrow-text",
+        type: "text",
+        containerId: "hand-desk-hall",
+        text: "go",
+      },
+    ]);
+    expect(rebuilt?.nodes).toMatchObject([
+      { id: "desk", label: "Ticket desk", shape: "rectangle" },
+      { id: "hall", label: "Cinema hall", shape: "ellipse" },
+    ]);
+    expect(rebuilt?.edges).toMatchObject([
+      { from: "desk", to: "hall", label: "go" },
+    ]);
+  });
+
+  test("leaves out an arrow with a loose end", () => {
+    const rebuilt = graphFromElements([...HAND_DRAWN, handDrawnArrow("hall")]);
+    expect(rebuilt?.edges).toHaveLength(1);
+  });
+
+  test("joins hand-drawn arrows to tagged boxes", () => {
+    // a copy keeps the tag of its original but gets a new element ID
+    const elements = drawOnCanvas(SHOP).map((el) =>
+      el.id === "web" ? { ...el, id: "web-shape" } : el,
+    );
+    const rebuilt = graphFromElements([
+      ...elements,
+      ...HAND_DRAWN,
+      handDrawnArrow("web-shape", "desk"),
+      handDrawnArrow("paid", "web-shape"),
+    ]);
+    expect(rebuilt?.nodes).toHaveLength(5);
+    expect(rebuilt?.edges.slice(SHOP.edges.length)).toMatchObject([
+      { from: "desk", to: "hall" },
+      { from: "web", to: "desk" },
+      { from: "paid", to: "web" },
+    ]);
+  });
+
+  test("gives null for a canvas without boxes", () => {
     expect(graphFromElements([])).toBeNull();
-    expect(graphFromElements([{ id: "a", type: "rectangle" }])).toBeNull();
+    expect(graphFromElements([{ id: "a", type: "text" }])).toBeNull();
   });
 });

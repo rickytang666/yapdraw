@@ -1,12 +1,17 @@
 import { nanoid } from "nanoid";
 import type { Diagram, DiagramType, GenerationMethod } from "@/types/library";
-import type { ExcalidrawElement, BinaryFileData } from "@/types/diagram";
+import type {
+  ExcalidrawElement,
+  BinaryFileData,
+  GraphResponse,
+} from "@/types/diagram";
 
 interface DiagramInit {
   name: string;
   folderId?: string | null;
   elements?: ExcalidrawElement[];
   files?: Record<string, BinaryFileData>;
+  graph?: GraphResponse | null;
   transcript?: string;
   diagramType?: DiagramType;
   generatedVia?: GenerationMethod;
@@ -18,6 +23,7 @@ export function createDiagram({
   folderId = null,
   elements = [],
   files = {},
+  graph = null,
   transcript = "",
   diagramType = "freeform",
   generatedVia = "manual",
@@ -33,7 +39,7 @@ export function createDiagram({
     diagramType,
     thumbnail: null,
     files,
-    graph: null,
+    graph,
     tags: [],
     starred: false,
     locked: false,

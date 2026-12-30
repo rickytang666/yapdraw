@@ -1,6 +1,15 @@
 import { describe, expect, test } from "vitest";
-import { buildDebrief, withCanvasLabels } from "@/lib/ai/debrief";
-import { drawOnCanvas } from "@/lib/render/canvas-fixture";
+import {
+  buildDebrief,
+  readDiagramForPrompt,
+  withCanvasLabels,
+} from "@/lib/ai/debrief";
+import {
+  drawOnCanvas,
+  HAND_DRAWN,
+  handDrawnArrow,
+} from "@/lib/render/canvas-fixture";
+import { graphFromElements } from "@/lib/render/graph-from-elements";
 import type { ExcalidrawElement, GraphResponse } from "@/types/diagram";
 
 const HOTEL: GraphResponse = {
@@ -87,5 +96,71 @@ describe("buildDebrief", () => {
     const debrief = buildDebrief(elements, HOTEL);
     expect(debrief?.deletedNodeIds).toEqual(["lobby"]);
     expect(debrief?.text).toContain('deleted nodes: "Front lobby"');
+  });
+});
+
+describe("readDiagramForPrompt", () => {
+  test("sends nothing for an empty canvas", () => {
+    const nothing = { currentGraph: null, manualEditDebrief: null };
+    expect(readDiagramForPrompt([], null)).toEqual(nothing);
+    expect(readDiagramForPrompt([], HOTEL)).toEqual(nothing);
+  });
+
+  test("sends the saved graph and notes for boxes YapDraw drew", () => {
+    let elements = remove(drawOnCanvas(HOTEL), "lobby");
+    elements = rename(elements, "hotel", "Inn");
+    elements = [...elements, ...HAND_DRAWN, handDrawnArrow("hotel", "desk")];
+    const labeled = withCanvasLabels(HOTEL, elements);
+    const debrief = buildDebrief(elements, labeled);
+    expect(debrief?.deletedNodeIds).toEqual(["lobby"]);
+    expect(readDiagramForPrompt(elements, HOTEL)).toEqual({
+      currentGraph: labeled,
+      manualEditDebrief: debrief,
+    });
+  });
+
+  test("reads hand-drawn boxes when no graph is saved", () => {
+    expect(readDiagramForPrompt(HAND_DRAWN, null)).toEqual({
+      currentGraph: graphFromElements(HAND_DRAWN),
+      manualEditDebrief: null,
+    });
+  });
+
+  const handDrawnHotel = [
+    ...remove(drawOnCanvas(HOTEL), "arrow-hotel→lobby-0"),
+    handDrawnArrow("lobby", "hotel"),
+  ];
+
+  test.each([
+    ["hand-drawn boxes", HAND_DRAWN],
+    [
+      "hand-drawn boxes beside tagged ones",
+      [...drawOnCanvas(HOTEL), ...HAND_DRAWN],
+    ],
+    ["a hand-drawn arrow between tagged boxes", handDrawnHotel],
+  ])("reports no edits for an import with %s", (_, elements) => {
+    const saved = graphFromElements(elements);
+    expect(readDiagramForPrompt(elements, saved)).toEqual({
+      currentGraph: saved,
+      manualEditDebrief: null,
+    });
+  });
+
+  test("leaves out an imported box deleted before the first prompt", () => {
+    const elements = remove(HAND_DRAWN, "hall");
+    const { currentGraph, manualEditDebrief } = readDiagramForPrompt(
+      elements,
+      graphFromElements(HAND_DRAWN),
+    );
+    expect(currentGraph?.nodes.map((node) => node.id)).toEqual(["desk"]);
+    expect(manualEditDebrief).toBeNull();
+  });
+
+  test("reports edits again once a reply has redrawn the import", () => {
+    const reply = graphFromElements(HAND_DRAWN);
+    if (!reply) throw new Error("no graph");
+    const elements = remove(drawOnCanvas(reply), "hall");
+    const { manualEditDebrief } = readDiagramForPrompt(elements, reply);
+    expect(manualEditDebrief?.deletedNodeIds).toEqual(["hall"]);
   });
 });

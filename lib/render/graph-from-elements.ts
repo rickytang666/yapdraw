@@ -19,6 +19,12 @@ import {
   iconSlugFromFileId,
 } from "./styles";
 
+const BOX_TYPES = new Set(["rectangle", "diamond", "ellipse"]);
+
+export function isHandDrawnBox(el: ExcalidrawElement): boolean {
+  return BOX_TYPES.has(el.type) && !el.customData?.yapdraw;
+}
+
 function colorOf(
   el: ExcalidrawElement,
   palette: typeof COLORS,
@@ -49,7 +55,7 @@ function directionOf(arrows: ExcalidrawElement[]): LayoutDirection {
   return down > across ? "TB" : "LR";
 }
 
-// undoes layoutGraph; null when none of the shapes came from it
+// undoes layoutGraph and reads hand-drawn boxes; null when there are no boxes
 export function graphFromElements(
   elements: ExcalidrawElement[],
 ): GraphResponse | null {
@@ -68,13 +74,18 @@ export function graphFromElements(
   const arrows: ExcalidrawElement[] = [];
   for (const el of visible) {
     const tag = el.customData?.yapdraw;
-    if (tag?.type === "edge") arrows.push(el);
+    if (tag?.type === "edge" || (el.type === "arrow" && !tag)) arrows.push(el);
+    if (isHandDrawnBox(el)) nodeShapes.set(el.id, el);
     if (tag?.type !== "node" && tag?.type !== "group") continue;
     const shapes = tag.type === "node" ? nodeShapes : groupShapes;
     // a copied shape keeps the ID of the one it was copied from, so the first one wins
     if (!shapes.has(tag.id)) shapes.set(tag.id, el);
   }
   if (nodeShapes.size === 0) return null;
+
+  const nodeIds = new Map([...nodeShapes].map(([id, shape]) => [shape.id, id]));
+  const attachedNodeId = (binding: ExcalidrawElement["startBinding"]) =>
+    binding ? nodeIds.get(binding.elementId) : undefined;
 
   const nodes = [...nodeShapes].map(
     ([id, shape]): GraphNode => ({
@@ -92,12 +103,18 @@ export function graphFromElements(
 
   const edges = arrows.flatMap((arrow): GraphEdge[] => {
     const tag = arrow.customData?.yapdraw;
-    if (tag?.type !== "edge") return [];
-    if (!nodeShapes.has(tag.from) || !nodeShapes.has(tag.to)) return [];
+    const { from, to } =
+      tag?.type === "edge"
+        ? tag
+        : {
+            from: attachedNodeId(arrow.startBinding),
+            to: attachedNodeId(arrow.endBinding),
+          };
+    if (!from || !to || !nodeShapes.has(from) || !nodeShapes.has(to)) return [];
     return [
       {
-        from: tag.from,
-        to: tag.to,
+        from,
+        to,
         label: labels.get(arrow.id) || undefined,
         strokeStyle: arrow.strokeStyle as StrokeStyle | undefined,
         endArrowhead: arrow.endArrowhead as EdgeArrowhead | undefined,
