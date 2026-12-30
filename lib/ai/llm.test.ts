@@ -108,6 +108,10 @@ function hang(_url: unknown, init?: RequestInit): Promise<Response> {
   });
 }
 
+function overloaded(): Response {
+  return Response.json({ error: { message: "overloaded" } }, { status: 503 });
+}
+
 function postPrompt(prompt: {
   providerConfig?: ProviderConfig;
   currentGraph?: GraphResponse;
@@ -283,6 +287,24 @@ describe.each(PROVIDER_IDS)("someone's own %s key", (provider) => {
     const res = await postPrompt({ providerConfig });
     expect(await res.json()).toMatchObject({ usedFallback: true });
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("someone's own key when its service struggles", () => {
+  const providerConfig: ProviderConfig = {
+    provider: "anthropic",
+    apiKey: "own-key",
+  };
+
+  test("uses the free tier when the retry rejects the key", async () => {
+    vi.useFakeTimers();
+    fetchMock
+      .mockResolvedValueOnce(overloaded())
+      .mockResolvedValueOnce(rejectedKey("anthropic"))
+      .mockResolvedValueOnce(drawn());
+    const res = postPrompt({ providerConfig });
+    await vi.runAllTimersAsync();
+    expect(await (await res).json()).toMatchObject({ usedFallback: true });
   });
 });
 

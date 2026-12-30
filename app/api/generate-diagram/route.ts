@@ -1,4 +1,4 @@
-import { APICallError } from "ai";
+import { APICallError, RetryError } from "ai";
 import type { NextRequest } from "next/server";
 import {
   CutOffReplyError,
@@ -11,10 +11,12 @@ import type { GraphResponse } from "@/types/diagram";
 import type { DiagramType } from "@/types/library";
 
 function isRejectedKey(err: unknown): boolean {
-  if (!APICallError.isInstance(err)) return false;
-  if (err.statusCode === 401 || err.statusCode === 403) return true;
+  const lastError = RetryError.isInstance(err) ? err.lastError : err;
+  if (!APICallError.isInstance(lastError)) return false;
+  const { statusCode, message } = lastError;
+  if (statusCode === 401 || statusCode === 403) return true;
   // Google answers a bad key with a 400
-  return err.statusCode === 400 && /valid api key/i.test(err.message);
+  return statusCode === 400 && /valid api key/i.test(message);
 }
 
 export async function POST(request: NextRequest) {
