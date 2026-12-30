@@ -165,6 +165,9 @@ function isCrossing(start: Pt, end: Pt, box: Box): boolean {
   return enter < exit;
 }
 
+// rerouted arrows turn at different levels so they don't cover each other; Dagre leaves 50px or more before the next row
+const LANE_OFFSETS = [0, 12, -12, 24, -24];
+
 // moving an arrow's ends slants its first and last stretch, which can cut through a taller shape in the same row
 function routeArrow(
   waypoints: Pt[],
@@ -172,25 +175,36 @@ function routeArrow(
   to: Box,
   otherBoxes: Box[],
   direction: LayoutDirection,
+  laneOffset: number,
 ): Pt[] {
   const afterStart = waypoints[1];
   const beforeEnd = waypoints[waypoints.length - 2];
   const start = sideMiddle(from, afterStart, direction);
   const end = sideMiddle(to, beforeEnd, direction);
 
-  // the waypoint is between two rows, so turning level with it stays clear of both
-  const cornerIfBlocked = (tip: Pt, waypoint: Pt): Pt[] => {
-    if (!otherBoxes.some((box) => isCrossing(tip, waypoint, box))) return [];
-    return direction === "TB"
-      ? [{ x: tip.x, y: waypoint.y }]
-      : [{ x: waypoint.x, y: tip.y }];
-  };
+  const isBlocked = (tip: Pt, waypoint: Pt): boolean =>
+    otherBoxes.some((box) => isCrossing(tip, waypoint, box));
+  const isStartBlocked = isBlocked(start, afterStart);
+  const isEndBlocked = isBlocked(end, beforeEnd);
 
+  const axis = direction === "TB" ? "y" : "x";
+  const middle = waypoints.slice(1, -1).map((point) => {
+    const isTurn =
+      (isStartBlocked && point === afterStart) ||
+      (isEndBlocked && point === beforeEnd);
+    return isTurn ? { ...point, [axis]: point[axis] + laneOffset } : point;
+  });
+
+  // a waypoint is between two rows, so a corner level with it stays clear of both
+  const cornerAt = (tip: Pt, waypoint: Pt): Pt => ({
+    ...tip,
+    [axis]: waypoint[axis],
+  });
   return [
     start,
-    ...cornerIfBlocked(start, afterStart),
-    ...waypoints.slice(1, -1),
-    ...cornerIfBlocked(end, beforeEnd),
+    ...(isStartBlocked ? [cornerAt(start, middle[0])] : []),
+    ...middle,
+    ...(isEndBlocked ? [cornerAt(end, middle[middle.length - 1])] : []),
     end,
   ];
 }
@@ -412,6 +426,7 @@ export function layoutGraph(graph: GraphResponse): {
   // bound arrows need points + binding metadata in lockstep → easy normalization crash
 
   const edgeCounts = new Map<string, number>();
+  let reroutedCount = 0;
 
   for (const edge of edges) {
     if (
@@ -435,13 +450,16 @@ export function layoutGraph(graph: GraphResponse): {
     const otherBoxes = [...boxes.values()].filter(
       (box) => box !== from && box !== to,
     );
-    const [start, ...rest] = routeArrow(
+    const route = routeArrow(
       waypoints,
       from,
       to,
       otherBoxes,
       direction,
+      LANE_OFFSETS[reroutedCount % LANE_OFFSETS.length],
     );
+    if (route.length > waypoints.length) reroutedCount++;
+    const [start, ...rest] = route;
 
     // points[] are offsets from arrow x,y; first point must be [0,0]
     const points = [

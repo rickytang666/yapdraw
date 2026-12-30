@@ -106,6 +106,49 @@ function crossedShapes(graph: GraphResponse): string[] {
   );
 }
 
+// the parts of an arrow that run along a row, or along a column in a left-to-right diagram
+function levelStretches(
+  points: Point[],
+  direction: GraphResponse["direction"],
+) {
+  const [along, across] = direction === "TB" ? [0, 1] : [1, 0];
+  return points.slice(1).flatMap((end, i) => {
+    const start = points[i];
+    if (start[across] !== end[across]) return [];
+    return [
+      {
+        level: start[across],
+        min: Math.min(start[along], end[along]),
+        max: Math.max(start[along], end[along]),
+      },
+    ];
+  });
+}
+
+function arrowsOnTopOfEachOther(graph: GraphResponse): string[] {
+  const arrows = arrowsOf(layoutGraph(graph).elements).map((arrow) => ({
+    name: `${arrow.from}>${arrow.to}`,
+    stretches: levelStretches(arrow.points, graph.direction),
+  }));
+  return arrows.flatMap((a, i) =>
+    arrows
+      .slice(i + 1)
+      // the same edge listed twice is drawn on top of itself
+      .filter((b) => b.name !== a.name)
+      .filter((b) =>
+        a.stretches.some((stretch) =>
+          b.stretches.some(
+            (other) =>
+              stretch.level === other.level &&
+              stretch.min < other.max &&
+              other.min < stretch.max,
+          ),
+        ),
+      )
+      .map((b) => `${a.name} covers ${b.name}`),
+  );
+}
+
 // mulberry32, seeded so a failing graph fails again on the next run
 function seededRandom(seed: number): (limit: number) => number {
   let state = seed;
@@ -220,6 +263,15 @@ describe("on random graphs", () => {
     ).flat();
     expect(crossings).toEqual([]);
   });
+
+  test("arrows don't run on top of each other, with zero to three groups", () => {
+    const covered = Array.from({ length: RANDOM_GRAPH_COUNT }, (_, seed) =>
+      arrowsOnTopOfEachOther(randomGraph(seed, seed % 4)).map(
+        (pair) => `seed ${seed}: ${pair}`,
+      ),
+    ).flat();
+    expect(covered).toEqual([]);
+  });
 });
 
 test.each([
@@ -260,6 +312,15 @@ test("an arrow leaving a group doesn't cross a taller shape beside its target", 
     [{ id: "left", label: "Left", nodes: ["n0", "n1", "n2"] }],
   );
   expect(crossedShapes(graph)).toEqual([]);
+});
+
+test("two arrows routed around shapes in the same gap stay apart", () => {
+  const graph = flowchart(
+    ["ellipse", "rectangle", "diamond", "rectangle", "diamond"],
+    "n0>n1 n1>n2 n0>n3 n0>n4 n4>n4 n0>n3 n0>n2 n2>n1",
+    [{ id: "left", label: "Left", nodes: ["n0", "n2"] }],
+  );
+  expect(arrowsOnTopOfEachOther(graph)).toEqual([]);
 });
 
 test("an unknown shape name becomes a rectangle", () => {
