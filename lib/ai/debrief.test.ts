@@ -45,6 +45,17 @@ function remove(
   );
 }
 
+function describeGraph(graph: GraphResponse | null) {
+  const names = new Map(graph?.nodes.map(({ id, label }) => [id, label]));
+  return {
+    boxes: [...names.values()],
+    arrows: graph?.edges.map(
+      ({ from, to, label }) =>
+        `${names.get(from)} > ${names.get(to)}: ${label ?? ""}`,
+    ),
+  };
+}
+
 describe("withCanvasLabels", () => {
   test("changes nothing when nobody edited the canvas", () => {
     expect(withCanvasLabels(HOTEL, drawOnCanvas(HOTEL))).toEqual(HOTEL);
@@ -109,7 +120,7 @@ describe("readDiagramForPrompt", () => {
   test("sends the saved graph and notes for boxes YapDraw drew", () => {
     let elements = remove(drawOnCanvas(HOTEL), "lobby");
     elements = rename(elements, "hotel", "Inn");
-    elements = [...elements, ...HAND_DRAWN, handDrawnArrow("hotel", "desk")];
+    elements = [...elements, { id: "new", type: "diamond" }];
     const labeled = withCanvasLabels(HOTEL, elements);
     const debrief = buildDebrief(elements, labeled);
     expect(debrief?.deletedNodeIds).toEqual(["lobby"]);
@@ -120,9 +131,74 @@ describe("readDiagramForPrompt", () => {
   });
 
   test("reads hand-drawn boxes when no graph is saved", () => {
-    expect(readDiagramForPrompt(HAND_DRAWN, null)).toEqual({
-      currentGraph: graphFromElements(HAND_DRAWN),
+    const { currentGraph, manualEditDebrief } = readDiagramForPrompt(
+      HAND_DRAWN,
+      null,
+    );
+    expect(describeGraph(currentGraph)).toEqual({
+      boxes: ["Ticket desk", "Cinema hall"],
+      arrows: ["Ticket desk > Cinema hall: "],
+    });
+    expect(manualEditDebrief).toBeNull();
+  });
+
+  test("sends arrows drawn by hand, with their labels", () => {
+    const arrow = handDrawnArrow("lobby", "desk");
+    const elements = [
+      ...drawOnCanvas(HOTEL),
+      ...HAND_DRAWN,
+      arrow,
+      { id: "text", type: "text", containerId: arrow.id, text: "sells" },
+    ];
+    const { currentGraph, manualEditDebrief } = readDiagramForPrompt(
+      elements,
+      HOTEL,
+    );
+    expect(describeGraph(currentGraph)).toEqual({
+      boxes: ["Hotel", "Front lobby", "Ticket desk", "Cinema hall"],
+      arrows: [
+        "Hotel > Front lobby: opens",
+        "Hotel > Front lobby: closes",
+        "Ticket desk > Cinema hall: ",
+        "Front lobby > Ticket desk: sells",
+      ],
+    });
+    expect(manualEditDebrief).toBeNull();
+  });
+
+  test("ignores a hand-drawn arrow attached at one end", () => {
+    const elements = [...drawOnCanvas(HOTEL), handDrawnArrow("hotel")];
+    expect(readDiagramForPrompt(elements, HOTEL)).toEqual({
+      currentGraph: HOTEL,
       manualEditDebrief: null,
+    });
+  });
+
+  test("names hand-drawn boxes after their labels", () => {
+    const box = (id: string, text: string): ExcalidrawElement[] => [
+      { id, type: "rectangle" },
+      { id: `${id}-text`, type: "text", containerId: id, text },
+    ];
+    const elements = [
+      ...drawOnCanvas(HOTEL),
+      ...box("k3Jd", "Hotel"),
+      ...box("Zx9q", "Café & Bar"),
+      { id: "aB4w", type: "ellipse" },
+      { id: "Qr7t", type: "ellipse" },
+      handDrawnArrow("k3Jd", "Zx9q"),
+    ];
+    const { currentGraph } = readDiagramForPrompt(elements, HOTEL);
+    expect(currentGraph?.nodes.map((node) => node.id)).toEqual([
+      "hotel",
+      "lobby",
+      "hotel-2",
+      "café-bar",
+      "box",
+      "box-2",
+    ]);
+    expect(currentGraph?.edges.at(-1)).toMatchObject({
+      from: "hotel-2",
+      to: "café-bar",
     });
   });
 
@@ -140,10 +216,12 @@ describe("readDiagramForPrompt", () => {
     ["a hand-drawn arrow between tagged boxes", handDrawnHotel],
   ])("reports no edits for an import with %s", (_, elements) => {
     const saved = graphFromElements(elements);
-    expect(readDiagramForPrompt(elements, saved)).toEqual({
-      currentGraph: saved,
-      manualEditDebrief: null,
-    });
+    const { currentGraph, manualEditDebrief } = readDiagramForPrompt(
+      elements,
+      saved,
+    );
+    expect(describeGraph(currentGraph)).toEqual(describeGraph(saved));
+    expect(manualEditDebrief).toBeNull();
   });
 
   test("keeps the direction and other edits when an arrow is redrawn by hand", () => {
@@ -191,7 +269,7 @@ describe("readDiagramForPrompt", () => {
     expect(currentGraph?.nodes.map((node) => node.id)).toEqual([
       "hotel",
       "lobby",
-      "copy",
+      "box",
     ]);
     expect(manualEditDebrief).toBeNull();
   });
@@ -215,7 +293,7 @@ describe("readDiagramForPrompt", () => {
     );
     expect(currentGraph?.nodes).toHaveLength(2);
     expect(currentGraph?.groups).toContainEqual(
-      expect.objectContaining({ id: "frame", nodes: ["hotel", "lobby"] }),
+      expect.objectContaining({ id: "box", nodes: ["hotel", "lobby"] }),
     );
     expect(manualEditDebrief).toBeNull();
   });
@@ -263,7 +341,7 @@ describe("readDiagramForPrompt", () => {
       elements,
       graphFromElements(HAND_DRAWN),
     );
-    expect(currentGraph?.nodes.map((node) => node.id)).toEqual(["desk"]);
+    expect(currentGraph?.nodes.map((node) => node.id)).toEqual(["ticket-desk"]);
     expect(manualEditDebrief).toBeNull();
   });
 

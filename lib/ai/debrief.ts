@@ -106,6 +106,63 @@ export function buildDebrief(
   };
 }
 
+// false for hand-drawn shapes and for copies, which keep their original's tag
+function hasOwnTag(el: ExcalidrawElement): boolean {
+  const tag = el.customData?.yapdraw;
+  return tag?.type === "node" && tag.id === el.id;
+}
+
+function isAttachedHandDrawnArrow(el: ExcalidrawElement): boolean {
+  const isAttached = Boolean(el.startBinding && el.endBinding);
+  return el.type === "arrow" && !el.customData?.yapdraw && isAttached;
+}
+
+function readableIdFor(label: string, usedIds: Set<string>): string {
+  const words = label.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? ["box"];
+  const base = words.join("-");
+  let id = base;
+  for (let n = 2; usedIds.has(id); n++) id = `${base}-${n}`;
+  return id;
+}
+
+// the AI often miscopies Excalidraw's random IDs, and the box is then drawn twice
+function withReadableIds(
+  graph: GraphResponse,
+  elements: ExcalidrawElement[],
+): GraphResponse {
+  const groups = graph.groups ?? [];
+  const randomIds = new Set(
+    elements.filter((el) => !hasOwnTag(el)).map((el) => el.id),
+  );
+  const boxes = [...graph.nodes, ...groups];
+  const usedIds = new Set(
+    boxes.map(({ id }) => id).filter((id) => !randomIds.has(id)),
+  );
+  const newIds = new Map<string, string>();
+  for (const { id, label } of boxes) {
+    if (!randomIds.has(id)) continue;
+    const readableId = readableIdFor(label, usedIds);
+    usedIds.add(readableId);
+    newIds.set(id, readableId);
+  }
+
+  const rename = (id: string) => newIds.get(id) ?? id;
+  return {
+    ...graph,
+    nodes: graph.nodes.map((node) => ({ ...node, id: rename(node.id) })),
+    edges: graph.edges.map((edge) => ({
+      ...edge,
+      from: rename(edge.from),
+      to: rename(edge.to),
+    })),
+    groups: groups.map((group) => ({
+      ...group,
+      id: rename(group.id),
+      nodes: group.nodes.map(rename),
+    })),
+  };
+}
+
 export function readDiagramForPrompt(
   elements: ExcalidrawElement[],
   savedGraph: GraphResponse | null,
@@ -117,32 +174,31 @@ export function readDiagramForPrompt(
     return { currentGraph: null, manualEditDebrief: null };
 
   const canvasGraph = graphFromElements(elements);
+  const readableGraph = canvasGraph && withReadableIds(canvasGraph, elements);
   if (!savedGraph)
-    return { currentGraph: canvasGraph, manualEditDebrief: null };
-
-  const currentGraph = withCanvasLabels(savedGraph, elements);
-  const manualEditDebrief = buildDebrief(elements, currentGraph);
+    return { currentGraph: readableGraph, manualEditDebrief: null };
 
   const savedIds = new Set(
     [...savedGraph.nodes, ...(savedGraph.groups ?? [])].map(({ id }) => id),
   );
-  const hasUntaggedBox = elements.some((el) => {
-    const tag = el.customData?.yapdraw;
-    const isOwnTag = tag?.type === "node" && tag.id === el.id;
-    return !el.isDeleted && savedIds.has(el.id) && !isOwnTag;
-  });
-  const isDeletedArrowDrawn = manualEditDebrief?.deletedEdgeKeys.some(
-    ({ from, to }) =>
-      canvasGraph?.edges.some((edge) => edge.from === from && edge.to === to),
+  const visible = elements.filter((el) => !el.isDeleted);
+  const hasUntaggedBox = visible.some(
+    (el) => savedIds.has(el.id) && !hasOwnTag(el),
   );
-  // the notes go by tags, so they call an import's untagged and copied shapes deleted
-  const areNotesWrong = hasUntaggedBox || isDeletedArrowDrawn;
-  if (!canvasGraph || !areNotesWrong)
-    return { currentGraph, manualEditDebrief };
-  // the direction read from the canvas is only a guess
-  const { direction } = savedGraph;
+  const hasHandDrawnArrow = visible.some(isAttachedHandDrawnArrow);
+  // the notes go by tags, so they miss hand-drawn arrows and call untagged shapes deleted
+  if (readableGraph && (hasUntaggedBox || hasHandDrawnArrow)) {
+    // the direction read from the canvas is only a guess
+    const { direction } = savedGraph;
+    return {
+      currentGraph: { ...readableGraph, direction },
+      manualEditDebrief: null,
+    };
+  }
+
+  const currentGraph = withCanvasLabels(savedGraph, elements);
   return {
-    currentGraph: { ...canvasGraph, direction },
-    manualEditDebrief: null,
+    currentGraph,
+    manualEditDebrief: buildDebrief(elements, currentGraph),
   };
 }
