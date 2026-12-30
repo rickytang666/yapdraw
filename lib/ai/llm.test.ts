@@ -296,6 +296,26 @@ describe("someone's own key when its service struggles", () => {
     apiKey: "own-key",
   };
 
+  test("tries once more after an overload", async () => {
+    vi.useFakeTimers();
+    fetchMock
+      .mockResolvedValueOnce(overloaded())
+      .mockResolvedValueOnce(drawn("anthropic"));
+    const res = postPrompt({ providerConfig });
+    await vi.runAllTimersAsync();
+    expect((await res).status).toBe(200);
+  });
+
+  test("gives up after one retry", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    fetchMock.mockImplementation(async () => overloaded());
+    const res = postPrompt({ providerConfig });
+    await vi.runAllTimersAsync();
+    expect((await res).status).toBe(500);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   test("uses the free tier when the retry rejects the key", async () => {
     vi.useFakeTimers();
     fetchMock

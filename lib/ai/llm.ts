@@ -195,6 +195,8 @@ async function requestCompletion(
       model: createUserModel(config),
       maxOutputTokens: MAX_TOKENS,
       providerOptions: USER_MODEL_OPTIONS,
+      // more would leave someone out of quota waiting on an error
+      maxRetries: 1,
       abortSignal: signal,
     });
   }
