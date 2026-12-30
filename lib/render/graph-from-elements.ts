@@ -11,6 +11,7 @@ import type {
   NodeShape,
   StrokeStyle,
 } from "@/types/diagram";
+import { isLabelText, readLabels } from "./labels";
 import {
   COLORS,
   FONT_FAMILY,
@@ -54,17 +55,11 @@ export function graphFromElements(
 ): GraphResponse | null {
   const visible = elements.filter((el) => !el.isDeleted);
   const byId = new Map(visible.map((el) => [el.id, el]));
-  const boundTexts = new Map(
-    visible
-      .filter((el) => el.type === "text" && el.containerId)
-      .map((el) => [el.containerId, el]),
+  const labels = readLabels(visible);
+  const labelTexts = new Map(
+    visible.filter(isLabelText).map((el) => [el.containerId, el]),
   );
 
-  // originalText has no line breaks added by wrapping
-  const labelOf = (el: ExcalidrawElement) => {
-    const bound = boundTexts.get(el.id);
-    return String(bound?.originalText ?? bound?.text ?? el.label?.text ?? "");
-  };
   const iconOf = (elementId: string) =>
     iconSlugFromFileId(String(byId.get(elementId)?.fileId ?? ""));
 
@@ -84,13 +79,13 @@ export function graphFromElements(
   const nodes = [...nodeShapes].map(
     ([id, shape]): GraphNode => ({
       id,
-      label: labelOf(shape),
+      label: labels.get(shape.id) ?? "",
       shape: shape.type as NodeShape,
       color: colorOf(shape, COLORS),
       icon: iconOf(`icon-${id}`),
       strokeStyle: shape.strokeStyle as StrokeStyle | undefined,
       font: fontOf(
-        boundTexts.get(shape.id)?.fontFamily ?? shape.label?.fontFamily,
+        labelTexts.get(shape.id)?.fontFamily ?? shape.label?.fontFamily,
       ),
     }),
   );
@@ -103,7 +98,7 @@ export function graphFromElements(
       {
         from: tag.from,
         to: tag.to,
-        label: labelOf(arrow) || undefined,
+        label: labels.get(arrow.id) || undefined,
         strokeStyle: arrow.strokeStyle as StrokeStyle | undefined,
         endArrowhead: arrow.endArrowhead as EdgeArrowhead | undefined,
       },
@@ -113,7 +108,7 @@ export function graphFromElements(
   const groups = [...groupShapes].map(
     ([id, box]): GraphGroup => ({
       id,
-      label: labelOf(box),
+      label: labels.get(box.id) ?? "",
       color: colorOf(box, GROUP_COLORS),
       nodes: [...nodeShapes]
         .filter(([, shape]) => isCenterInside(shape, box))

@@ -1,12 +1,16 @@
 import { db } from "@/lib/db";
 import { nanoid } from "nanoid";
 import { encodeAIMeta } from "@/lib/versionMeta";
+import { isLabelText, readLabels } from "@/lib/render/labels";
 import type { ExcalidrawElement, GraphResponse } from "@/types/diagram";
 import type { Diagram, DiagramVersion } from "@/types/library";
 
-type AnyElement = { id: string; type?: string; label?: { text?: string } };
-
-function diffSummary(before: AnyElement[], after: AnyElement[]): string {
+export function diffSummary(
+  beforeElements: ExcalidrawElement[],
+  afterElements: ExcalidrawElement[],
+): string {
+  const before = beforeElements.filter((e) => !isLabelText(e));
+  const after = afterElements.filter((e) => !isLabelText(e));
   const beforeById = new Map(before.map((e) => [e.id, e]));
   const afterById = new Map(after.map((e) => [e.id, e]));
 
@@ -14,14 +18,14 @@ function diffSummary(before: AnyElement[], after: AnyElement[]): string {
   const removed = before.filter((e) => !afterById.has(e.id));
   const kept = after.filter((e) => beforeById.has(e.id));
 
-  const countByType = (els: AnyElement[]) =>
+  const countByType = (els: ExcalidrawElement[]) =>
     els.reduce<Record<string, number>>((acc, e) => {
       const t = e.type ?? "element";
       acc[t] = (acc[t] ?? 0) + 1;
       return acc;
     }, {});
 
-  const describe = (els: AnyElement[], verb: string): string | null => {
+  const describe = (els: ExcalidrawElement[], verb: string): string | null => {
     const counts = countByType(els);
     const strs = Object.entries(counts).map(
       ([type, n]) => `${n} ${type}${n > 1 ? "s" : ""}`,
@@ -35,9 +39,11 @@ function diffSummary(before: AnyElement[], after: AnyElement[]): string {
   if (addedDesc) parts.push(addedDesc);
   if (removedDesc) parts.push(removedDesc);
 
+  const beforeLabels = readLabels(beforeElements);
+  const afterLabels = readLabels(afterElements);
   const labelChanges = kept.filter((e) => {
-    const old = beforeById.get(e.id) as AnyElement | undefined;
-    return old?.label?.text !== e.label?.text && !!e.label?.text;
+    const label = afterLabels.get(e.id);
+    return label && label !== beforeLabels.get(e.id);
   });
   if (labelChanges.length) {
     parts.push(
@@ -78,10 +84,7 @@ export async function saveVersionBeforeChange(
   beforeElements: ExcalidrawElement[],
   afterElements: ExcalidrawElement[],
 ): Promise<void> {
-  const summary = diffSummary(
-    beforeElements as AnyElement[],
-    afterElements as AnyElement[],
-  );
+  const summary = diffSummary(beforeElements, afterElements);
   // put, not add: a mic session saves the same version again after each change
   await db.versions.put({
     ...version,

@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
+import { drawOnCanvas } from "@/lib/render/canvas-fixture";
 import { graphFromElements } from "@/lib/render/graph-from-elements";
 import { layoutGraph } from "@/lib/render/layout";
-import type { ExcalidrawElement, GraphResponse } from "@/types/diagram";
+import type { GraphResponse } from "@/types/diagram";
 
 const SHOP: GraphResponse = {
   direction: "TB",
@@ -68,33 +69,13 @@ const SHOP: GraphResponse = {
   ],
 };
 
-// the canvas stores a label as a separate text element
-function asStoredByCanvas(elements: ExcalidrawElement[]): ExcalidrawElement[] {
-  return elements.flatMap(({ label, ...shape }) => {
-    if (!label) return [shape];
-    const text = {
-      id: `${shape.id}-text`,
-      type: "text",
-      containerId: shape.id,
-      text: label.text?.replace(" ", "\n"),
-      originalText: label.text,
-      fontFamily: label.fontFamily,
-    };
-    return [shape, text];
-  });
-}
-
 function byId<T extends { id: string }>(items: T[] = []): T[] {
   return items.toSorted((a, b) => a.id.localeCompare(b.id));
 }
 
-function drawShop(): ExcalidrawElement[] {
-  return asStoredByCanvas(layoutGraph(SHOP).elements);
-}
-
 describe("graphFromElements", () => {
   test("rebuilds the graph a diagram was drawn from", () => {
-    const rebuilt = graphFromElements(drawShop());
+    const rebuilt = graphFromElements(drawOnCanvas(SHOP));
     expect({ ...rebuilt, groups: byId(rebuilt?.groups) }).toEqual({
       ...SHOP,
       groups: byId(SHOP.groups),
@@ -107,7 +88,7 @@ describe("graphFromElements", () => {
   });
 
   test("leaves out a deleted box and its arrows", () => {
-    const elements = drawShop().map((el) =>
+    const elements = drawOnCanvas(SHOP).map((el) =>
       el.id === "paid" ? { ...el, isDeleted: true } : el,
     );
     const rebuilt = graphFromElements(elements);
@@ -116,7 +97,7 @@ describe("graphFromElements", () => {
   });
 
   test("counts a copied box once", () => {
-    const elements = drawShop();
+    const elements = drawOnCanvas(SHOP);
     const api = elements.find((el) => el.id === "api");
     if (!api) throw new Error("no api box");
     const rebuilt = graphFromElements([...elements, { ...api, id: "copy" }]);

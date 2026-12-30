@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { db } from "@/lib/db";
-import { buildDebrief } from "@/lib/ai/debrief";
+import { buildDebrief, withCanvasLabels } from "@/lib/ai/debrief";
 import {
   captureVersion,
   saveVersionBeforeChange,
@@ -99,15 +99,18 @@ export function useAIGeneration({ id, diagram, canvasRef, settings }: Options) {
     try {
       const liveElements = canvasRef.current?.getElements() ?? [];
       const hasCanvas = liveElements.length > 0;
-      const debrief =
-        hasCanvas && lastGraph ? buildDebrief(liveElements, lastGraph) : null;
+      const currentGraph =
+        hasCanvas && lastGraph
+          ? withCanvasLabels(lastGraph, liveElements)
+          : null;
+      const debrief = currentGraph && buildDebrief(liveElements, currentGraph);
 
       const res = await fetch("/api/generate-diagram", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           transcript: prompt,
-          currentGraph: hasCanvas ? lastGraph : null,
+          currentGraph,
           diagramType: diagram.diagramType,
           manualEditDebrief: debrief,
           providerConfig: {
