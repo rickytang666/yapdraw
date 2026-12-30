@@ -133,7 +133,7 @@ export function readDiagramForPrompt(
     );
   if (!canvasGraph || !isDrawnUntagged)
     return { currentGraph, manualEditDebrief };
-  // the canvas direction is a guess, and wide top-down diagrams read as left-to-right
+  // the direction read from the canvas is only a guess
   const { direction } = savedGraph;
   return {
     currentGraph: { ...canvasGraph, direction },

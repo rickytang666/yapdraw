@@ -45,7 +45,29 @@ function isCenterInside(inner: ExcalidrawElement, outer: ExcalidrawElement) {
   return x > left && x < left + width && y > top && y < top + height;
 }
 
-function directionOf(arrows: ExcalidrawElement[]): LayoutDirection {
+function overlaps(startA = 0, sizeA = 0, startB = 0, sizeB = 0): boolean {
+  return startA < startB + sizeB && startB < startA + sizeA;
+}
+
+// goes by where joined boxes sit, since long sideways arrows are common in a wide top-down chart
+function directionOf(
+  edges: GraphEdge[],
+  shapes: Map<string, ExcalidrawElement>,
+  arrows: ExcalidrawElement[],
+): LayoutDirection {
+  let stacked = 0;
+  let sideBySide = 0;
+  for (const edge of edges) {
+    const from = shapes.get(edge.from);
+    const to = shapes.get(edge.to);
+    if (!from || !to) continue;
+    const sharesColumn = overlaps(from.x, from.width, to.x, to.width);
+    const sharesRow = overlaps(from.y, from.height, to.y, to.height);
+    if (sharesColumn && !sharesRow) stacked++;
+    if (sharesRow && !sharesColumn) sideBySide++;
+  }
+  if (stacked !== sideBySide) return stacked > sideBySide ? "TB" : "LR";
+
   let across = 0;
   let down = 0;
   for (const { width = 0, height = 0 } of arrows) {
@@ -134,5 +156,10 @@ export function graphFromElements(
     }),
   );
 
-  return { direction: directionOf(arrows), nodes, edges, groups };
+  return {
+    direction: directionOf(edges, nodeShapes, arrows),
+    nodes,
+    edges,
+    groups,
+  };
 }

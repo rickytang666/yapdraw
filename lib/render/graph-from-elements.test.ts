@@ -151,6 +151,18 @@ describe("graphFromElements", () => {
     ]);
   });
 
+  test("reads a wide top-down chart as top-down", () => {
+    const children = ["a", "b", "c", "d", "e", "f", "g"];
+    const chart: GraphResponse = {
+      direction: "TB",
+      nodes: ["root", ...children].map((id) => ({ id, label: id })),
+      edges: children.map((to) => ({ from: "root", to })),
+    };
+    expect(graphFromElements(drawOnCanvas(chart))?.direction).toBe("TB");
+    const sideways = drawOnCanvas({ ...chart, direction: "LR" });
+    expect(graphFromElements(sideways)?.direction).toBe("LR");
+  });
+
   test("gives null for a canvas without boxes", () => {
     expect(graphFromElements([])).toBeNull();
     expect(graphFromElements([{ id: "a", type: "text" }])).toBeNull();
