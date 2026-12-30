@@ -34,6 +34,7 @@ export function useAIGeneration({ id, diagram, canvasRef, settings }: Options) {
   const lastGraphInitRef = useRef(false);
   const renderRef = useRef<Promise<unknown> | undefined>(undefined);
   const micVersionRef = useRef<UnsavedVersion | null>(null);
+  const unansweredPromptsRef = useRef<string[]>([]);
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
@@ -69,6 +70,9 @@ export function useAIGeneration({ id, diagram, canvasRef, settings }: Options) {
     const controller = new AbortController();
     abortRef.current = controller;
     setLoadingPhase("generating");
+    // a replaced prompt was never answered, so its words go out with this one
+    unansweredPromptsRef.current.push(text.trim());
+    const prompt = unansweredPromptsRef.current.join("\n");
     // read before the wait below, since stopping the mic clears it
     const micVersion = micVersionRef.current;
 
@@ -94,7 +98,7 @@ export function useAIGeneration({ id, diagram, canvasRef, settings }: Options) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          transcript: text,
+          transcript: prompt,
           currentGraph: hasCanvas ? lastGraph : null,
           diagramType: diagram.diagramType,
           manualEditDebrief: debrief,
@@ -113,6 +117,7 @@ export function useAIGeneration({ id, diagram, canvasRef, settings }: Options) {
         throw new Error(`diagram request failed (${res.status}): ${reply}`);
       }
       const data = await res.json();
+      unansweredPromptsRef.current = [];
       if (data.skipped) return;
       if (data.usedFallback)
         showError("api key invalid — used free tier instead");
@@ -139,14 +144,15 @@ export function useAIGeneration({ id, diagram, canvasRef, settings }: Options) {
 
       await saveVersionBeforeChange(
         versionBefore,
-        text,
+        prompt,
         liveElements,
         elements,
       );
-      await db.diagrams.update(id, {
-        transcript: `${diagram.transcript}\n${text}`.trim(),
-        metadata: { ...diagram.metadata, generatedVia: "voice" },
-        graph,
+      // diagram.transcript is stale if the previous prompt saved after this one started
+      await db.diagrams.update(id, (saved) => {
+        saved.transcript = `${saved.transcript}\n${prompt}`.trim();
+        saved.metadata = { ...saved.metadata, generatedVia: "voice" };
+        saved.graph = graph;
       });
     } catch (err) {
       if (err instanceof Error && err.name === "AbortError") return;
@@ -157,8 +163,11 @@ export function useAIGeneration({ id, diagram, canvasRef, settings }: Options) {
         showError("something went wrong — try again");
       }
     } finally {
-      // a replaced prompt must not hide that the newer one is still running
-      if (abortRef.current === controller) setLoadingPhase("idle");
+      // a replaced prompt must not clear the newer one's words or loading state
+      if (abortRef.current === controller) {
+        unansweredPromptsRef.current = [];
+        setLoadingPhase("idle");
+      }
     }
   }
 
